@@ -5,6 +5,12 @@ import android.content.SharedPreferences
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.aryan.reader.pdf.sound.PEN_SOUND_DEFAULT_VOLUME
+import com.aryan.reader.pdf.sound.PEN_SOUND_VOLUME_KEY
+import com.aryan.reader.pdf.sound.loadPenSoundEnabled
+import com.aryan.reader.pdf.sound.loadPenSoundVolume
+import com.aryan.reader.pdf.sound.savePenSoundEnabled
+import com.aryan.reader.pdf.sound.savePenSoundVolume
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.epubreader.SystemUiMode
 import com.aryan.reader.shared.reader.ReaderPageSpreadMode
@@ -302,6 +308,24 @@ class PdfReaderPreferencesTest {
 
         saveUseOnlineDict(context, true)
         assertTrue(loadUseOnlineDict(context))
+    }
+
+    @Test
+    fun `pen sounds default to on at low volume and keep the reader's choice`() {
+        val prefs = InMemorySharedPreferences()
+        val context = contextWithPrefs(prefs)
+
+        assertTrue(loadPenSoundEnabled(context))
+        assertEquals(PEN_SOUND_DEFAULT_VOLUME, loadPenSoundVolume(context), 0f)
+
+        savePenSoundEnabled(context, false)
+        savePenSoundVolume(context, 0.7f)
+        assertFalse(loadPenSoundEnabled(context))
+        assertEquals(0.7f, loadPenSoundVolume(context), 0f)
+
+        savePenSoundVolume(context, 4f)
+        assertEquals(1f, loadPenSoundVolume(context), 0f)
+        assertEquals(1f, loadPenSoundVolume(contextWithPrefs(InMemorySharedPreferences(PEN_SOUND_VOLUME_KEY to 9f))), 0f)
     }
 
     private class InMemorySharedPreferences(vararg initial: Pair<String, Any?>) : SharedPreferences {
