@@ -7183,6 +7183,28 @@ internal class PdfViewerTextBoxSurfaceState {
  */
 @Stable
 private class PdfViewerSurfaceState {
+    /** Two-finger swipe on a held page: moves by one page, or by one spread in two-page view. */
+    fun turnHeldPage(direction: Int) {
+        val mode by displayMode
+        val targetPage = if (mode == DisplayMode.PAGINATION) {
+            val current = currentPaginationDisplayPage()
+            if (direction > 0) {
+                PdfSpreadLayout.nextPageIndex(current, totalDisplayPages, pdfSpreadSettings)
+            } else {
+                PdfSpreadLayout.previousPageIndex(current, totalDisplayPages, pdfSpreadSettings)
+            }
+        } else {
+            verticalReaderState.currentPage + direction
+        }
+        coroutineScope.launch {
+            if (mode == DisplayMode.PAGINATION) {
+                animatePaginationToDisplayPage(targetPage)
+            } else {
+                verticalReaderState.scrollToPage(targetPage.coerceIn(0, (totalDisplayPages - 1).coerceAtLeast(0)))
+            }
+        }
+    }
+
     /** Undoes what a palm drew or erased before the pen landed. */
     fun discardTouchStroke() {
         val wasErasing = drawingState.isStrokeInProgress && drawingState.currentAnnotation == null
@@ -7902,6 +7924,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                         surfaceState.coroutineScope.launch { pagerState.returnToSettledPage() }
                     }
                 },
+                onHeldPageTurn = { direction -> surfaceState.turnHeldPage(direction) },
             )
     ) {
         val documentPresentation = selectMobilePdfDocumentPresentation(
@@ -12007,6 +12030,7 @@ private fun PdfViewerPaginationPage(
             true
         } else {
         val canTurnPagesByTap = tapToNavigateEnabled &&
+            !surfaceState.penInputPolicy.isPageHeld &&
             (currentPageScale <= 1.02f || isScrollLocked)
 
         if (!canTurnPagesByTap) {
@@ -12333,7 +12357,7 @@ private fun PdfViewerPaginationPage(
 
                                 do {
                                     val event = awaitPointerEvent()
-                                    if (surfaceState.penInputPolicy.rejectsAnyTouchOf(event)) {
+                                    if (surfaceState.penInputPolicy.blocksAnyTouchOf(event)) {
                                         wasPalmRejected = true
                                     }
                                     val canceled = event.changes.any { it.isConsumed }

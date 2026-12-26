@@ -2095,7 +2095,7 @@ internal fun PdfPageComposable(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // The pen writes; selecting text is for fingers.
-                    if (down.type.isPdfPen || penInputPolicy.isTouchRejected(down.id.value)) {
+                    if (down.type.isPdfPen || penInputPolicy.isTouchBlocked(down.id.value)) {
                         return@awaitEachGesture
                     }
                     var dragStartedOnHandle = false
@@ -2485,7 +2485,7 @@ internal fun PdfPageComposable(
                             }
                         } catch (_: PointerEventTimeoutCancellationException) {
                             // A resting hand can lie so still that no event was left to consume.
-                            if (penInputPolicy.isTouchRejected(down.id.value)) {
+                            if (penInputPolicy.isTouchBlocked(down.id.value)) {
                                 return@awaitEachGesture
                             }
                             if (latestIsOneHandZooming) {
@@ -3328,7 +3328,7 @@ internal fun PdfPageComposable(
 
                     do {
                         val event = awaitPointerEvent()
-                        if (penInputPolicy.rejectsAnyTouchOf(event)) wasPalmRejected = true
+                        if (penInputPolicy.blocksAnyTouchOf(event)) wasPalmRejected = true
                         val canceled = event.changes.any { it.isConsumed }
                         val pointerCount = event.changes.size
                         val pressedPointers = event.changes.filter { it.pressed }

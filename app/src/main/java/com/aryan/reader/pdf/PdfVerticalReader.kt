@@ -2140,7 +2140,7 @@ internal fun PdfVerticalReader(
                         )
 
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        if (penInputPolicy.isTouchRejected(down.id.value)) return@awaitEachGesture
+                        if (penInputPolicy.isTouchBlocked(down.id.value)) return@awaitEachGesture
 
                         // The pen never moves the page it writes on, whatever else touches it.
                         if (down.type.isPdfPen && !(isEditMode && selectedTool == InkType.TEXT)) {
@@ -2281,7 +2281,7 @@ internal fun PdfVerticalReader(
                             // flicks the same stable velocity estimation as standard scrollables.
                             event.changes.firstOrNull { it.id == down.id }?.let(tracker::addPointerInputChange)
                             val isMultiTouch = event.changes.size > 1
-                            val isPalmRejected = penInputPolicy.rejectsAnyTouchOf(event)
+                            val isPalmRejected = penInputPolicy.blocksAnyTouchOf(event)
                             val canceled = isPalmRejected ||
                                 (event.changes.any { it.isConsumed } && !isMultiTouch)
 
@@ -3609,7 +3609,7 @@ internal fun PdfVerticalReader(
                                     val down = awaitFirstDown(
                                         requireUnconsumed = false
                                     )
-                                    if (penInputPolicy.isTouchRejected(down.id.value)) return@awaitEachGesture
+                                    if (penInputPolicy.isTouchBlocked(down.id.value)) return@awaitEachGesture
 
                                     try {
                                         verticalFlingJob?.cancel()
@@ -3630,7 +3630,7 @@ internal fun PdfVerticalReader(
                                             }
 
                                             if (change == null || !change.pressed ||
-                                                penInputPolicy.isTouchRejected(change.id.value)
+                                                penInputPolicy.isTouchBlocked(change.id.value)
                                             ) {
                                                 break
                                             }
