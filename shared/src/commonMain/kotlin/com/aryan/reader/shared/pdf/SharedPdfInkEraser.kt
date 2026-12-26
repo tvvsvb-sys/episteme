@@ -1,5 +1,6 @@
 package com.aryan.reader.shared.pdf
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -64,7 +65,9 @@ class SharedPdfEraserSweep(
         for (i in 0 until points.lastIndex) {
             val bx = reader.x(points[i + 1])
             val by = reader.y(points[i + 1]) / aspect
-            if (covered(ax, ay, bx - ax, by - ay, r)) {
+            val isNear = max(ax, bx) >= min(x0, x1) - r && min(ax, bx) <= max(x0, x1) + r &&
+                max(ay, by) >= min(y0, y1) - r && min(ay, by) <= max(y0, y1) + r
+            if (isNear && covered(ax, ay, bx - ax, by - ay, r)) {
                 val last = found.lastOrNull()
                 if (last != null && i + enter <= last.endInclusive + 1e-4f) {
                     found[found.lastIndex] = last.start..max(last.endInclusive, i + leave)
@@ -98,7 +101,7 @@ class SharedPdfEraserSweep(
             var from = 0f
             var to = 1f
             fun clip(start: Float, step: Float, low: Float, high: Float) {
-                if (kotlin.math.abs(step) < 1e-9f) {
+                if (abs(step) < 1e-9f) {
                     if (start < low || start > high) to = -1f
                     return
                 }
