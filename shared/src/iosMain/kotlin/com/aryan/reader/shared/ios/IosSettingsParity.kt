@@ -55,6 +55,9 @@ internal fun SharedSettingsAction.iosDisposition(): IosSettingsActionDisposition
     // App Review 3.1.1: donations may not link out to an external payment mechanism.
     // The Support project surface is withheld on iOS; Android keeps it.
     SharedSettingsAction.SUPPORT -> IosSettingsActionDisposition.INTENTIONAL_PLATFORM_DIFFERENCE
+    // iOS keeps both in its library drawer, so its settings hub never emits them.
+    SharedSettingsAction.LISTEN,
+    SharedSettingsAction.CATALOGS -> IosSettingsActionDisposition.INTENTIONAL_PLATFORM_DIFFERENCE
 
     SharedSettingsAction.AI_SETTINGS -> IosSettingsActionDisposition.IMPLEMENTED_ON_IOS
 

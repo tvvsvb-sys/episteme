@@ -19,6 +19,38 @@
  */
 package com.aryan.reader.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-val AppTypography = Typography()
+private fun TextStyle.sized(size: Int, weight: FontWeight) =
+    copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, letterSpacing = 0.sp)
+
+/** The approved text sizes: 17 titles, 16 headings, 15 body, 14 hints. */
+val AppTypography = Typography().run {
+    copy(
+        headlineSmall = headlineSmall.sized(20, FontWeight.SemiBold),
+        titleLarge = titleLarge.sized(17, FontWeight.SemiBold),
+        titleMedium = titleMedium.sized(16, FontWeight.SemiBold),
+        titleSmall = titleSmall.sized(15, FontWeight.SemiBold),
+        bodyLarge = bodyLarge.sized(15, FontWeight.Medium),
+        bodyMedium = bodyMedium.sized(14, FontWeight.Normal),
+        bodySmall = bodySmall.sized(14, FontWeight.Normal),
+        labelLarge = labelLarge.sized(15, FontWeight.SemiBold),
+        labelMedium = labelMedium.sized(14, FontWeight.SemiBold),
+        labelSmall = labelSmall.sized(13, FontWeight.SemiBold),
+    )
+}
+
+/** The approved corners, so menus, dialogs and sheets follow without styling each one. */
+val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(24.dp),
+)

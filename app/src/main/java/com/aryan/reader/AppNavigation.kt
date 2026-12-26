@@ -19,6 +19,10 @@
  */
 package com.aryan.reader
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.navigation.NavBackStackEntry
+import com.aryan.reader.ui.theme.EpistemeMotion
 import android.content.ActivityNotFoundException
 import android.os.Build
 import timber.log.Timber
@@ -173,6 +177,15 @@ private suspend fun NavHostController.syncRouteTo(destination: SharedMobileAppDe
     }
 }
 
+private fun NavBackStackEntry.isReader(): Boolean =
+    SharedMobileAppDestination.fromRoute(destination.route)?.isReader == true
+
+private fun readerFadeIn(animated: Boolean): EnterTransition =
+    if (animated) fadeIn(tween(EpistemeMotion.PopoverOpenMillis, easing = EpistemeMotion.Easing)) else EnterTransition.None
+
+private fun readerFadeOut(animated: Boolean): ExitTransition =
+    if (animated) fadeOut(tween(EpistemeMotion.PopoverCloseMillis, easing = EpistemeMotion.Easing)) else ExitTransition.None
+
 private fun incomingPromptKey(prompt: CloudFolderIncomingFolderPrompt): String =
     "${prompt.rootId}:${prompt.root.manifestRevision}"
 
@@ -320,16 +333,38 @@ fun AppNavigation(
         NavHost(
             navController = navController,
             startDestination = SharedMobileAppDestination.MAIN.route,
-            enterTransition = { sharedScreenEnter(rtl = rtl, forward = true, animationsEnabled = routeMotionEnabled) },
-            exitTransition = { sharedScreenExit(rtl = rtl, forward = true, animationsEnabled = routeMotionEnabled) },
-            popEnterTransition = { sharedScreenEnter(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled) },
-            popExitTransition = { sharedScreenExit(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled) },
+            // A book has already grown over the library by the time its reader is ready, and shrinks
+            // back into it afterwards, so these two routes only fade. Every other route slides.
+            enterTransition = {
+                if (targetState.isReader()) readerFadeIn(routeMotionEnabled)
+                else if (initialState.isReader()) EnterTransition.None
+                else sharedScreenEnter(rtl = rtl, forward = true, animationsEnabled = routeMotionEnabled)
+            },
+            exitTransition = {
+                if (targetState.isReader()) ExitTransition.None
+                else if (initialState.isReader()) readerFadeOut(routeMotionEnabled)
+                else sharedScreenExit(rtl = rtl, forward = true, animationsEnabled = routeMotionEnabled)
+            },
+            popEnterTransition = {
+                if (initialState.isReader()) EnterTransition.None
+                else sharedScreenEnter(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled)
+            },
+            popExitTransition = {
+                if (initialState.isReader()) readerFadeOut(routeMotionEnabled)
+                else sharedScreenExit(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled)
+            },
             // Predictive back has its own defaults, and its pop exit is `scaleOut(0.7f)` — the
             // reported "shrinks towards the centre" exit. targetSdk 36 turns predictive back on by
             // default, so these must match the pop transitions or the gesture preview and the
             // finish animation would disagree with each other.
-            predictivePopEnterTransition = { sharedScreenEnter(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled) },
-            predictivePopExitTransition = { sharedScreenExit(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled) },
+            predictivePopEnterTransition = {
+                if (initialState.isReader()) EnterTransition.None
+                else sharedScreenEnter(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled)
+            },
+            predictivePopExitTransition = {
+                if (initialState.isReader()) readerFadeOut(routeMotionEnabled)
+                else sharedScreenExit(rtl = rtl, forward = false, animationsEnabled = routeMotionEnabled)
+            },
             sizeTransform = null
         ) {
         composable(SharedMobileAppDestination.MAIN.route) {

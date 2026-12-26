@@ -23,9 +23,9 @@ class SettingsHubModelsTest {
         assertTrue(root.items.isEmpty())
         assertEquals(
             listOf(
-                SharedSettingsDestination.EPUB_TEXT,
-                SharedSettingsDestination.PDF_COMICS,
                 SharedSettingsDestination.APP_LIBRARY,
+                SharedSettingsDestination.PDF_COMICS,
+                SharedSettingsDestination.EPUB_TEXT,
                 SharedSettingsDestination.TTS_AI,
                 SharedSettingsDestination.SYNC_ACCOUNT,
                 SharedSettingsDestination.STORAGE_PRIVACY,
@@ -33,6 +33,18 @@ class SettingsHubModelsTest {
             ),
             root.categories.map { it.destination }
         )
+    }
+
+    @Test
+    fun `listen and catalogs are offered only by hosts that keep them in settings`() {
+        assertTrue(model().rootCategories.none { it.destination == SharedSettingsDestination.LISTEN_CATALOGS })
+
+        val hub = model { copy(includeListen = true, includeCatalogs = true) }
+        assertEquals(
+            listOf(SharedSettingsAction.LISTEN, SharedSettingsAction.CATALOGS),
+            hub.page(SharedSettingsDestination.LISTEN_CATALOGS).items.map { it.action }
+        )
+        assertTrue(hub.searchResults("audiobook").any { it.destination == SharedSettingsDestination.LISTEN_CATALOGS })
     }
 
     @Test
@@ -543,7 +555,9 @@ class SettingsHubModelsTest {
                 includeFpsOverlayToggle = true,
                 includeAgentAccessToggle = true,
                 includeDebugMarketingThemeToggle = true,
-                supportProjectAvailable = true
+                supportProjectAvailable = true,
+                includeListen = true,
+                includeCatalogs = true
             )
         }.visibleNestedActions()
 

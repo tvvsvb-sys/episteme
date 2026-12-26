@@ -46,8 +46,7 @@ fun SharedMobileTopAppBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
             modifier = Modifier
@@ -86,7 +85,7 @@ fun SharedMobileLibrarySearchTopBar(
     focusRequester: FocusRequester,
     textFieldModifier: Modifier = Modifier,
 ) {
-    Surface(shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().statusBarsPadding().height(64.dp),
             verticalAlignment = Alignment.CenterVertically,

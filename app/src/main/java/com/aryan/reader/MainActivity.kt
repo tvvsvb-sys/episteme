@@ -52,6 +52,7 @@ import com.aryan.reader.shared.readAndroidEInkDisplayProfile
 import com.aryan.reader.shared.ui.DebugMarketingTheme
 import com.aryan.reader.shared.ui.DebugMarketingThemeState
 import com.aryan.reader.ui.theme.AppTheme
+import com.aryan.reader.ui.theme.WallpaperSeedColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -239,8 +240,8 @@ open class MainActivity : AppCompatActivity() {
 
         AppTheme(
             darkTheme = darkTheme,
-            dynamicColor = uiState.appSeedColor == null,
-            seedColor = uiState.appSeedColor,
+            dynamicColor = uiState.appSeedColor == WallpaperSeedColor,
+            seedColor = uiState.appSeedColor.takeUnless { it == WallpaperSeedColor },
             contrastLevel = uiState.appContrastOption.value,
             textDimFactor = textDimFactor,
             appFontFamily = appFontFamily,

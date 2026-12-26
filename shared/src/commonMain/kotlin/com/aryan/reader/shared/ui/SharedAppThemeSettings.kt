@@ -272,6 +272,7 @@ fun SharedAppThemeSettingsDialog(
     onCustomThemeDeleted: (String) -> Unit,
     winterThemeEnabled: Boolean = true,
     onWinterThemeChanged: ((Boolean) -> Unit)? = null,
+    wallpaperSeedColor: Color? = null,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -294,6 +295,7 @@ fun SharedAppThemeSettingsDialog(
                 onCustomThemeDeleted = onCustomThemeDeleted,
                 winterThemeEnabled = winterThemeEnabled,
                 onWinterThemeChanged = onWinterThemeChanged,
+                wallpaperSeedColor = wallpaperSeedColor,
                 modifier = Modifier
                     .widthIn(max = 620.dp)
                     .heightIn(max = 620.dp)
@@ -326,6 +328,7 @@ fun SharedAppThemeBottomSheet(
     onCustomThemeDeleted: (String) -> Unit,
     winterThemeEnabled: Boolean = true,
     onWinterThemeChanged: ((Boolean) -> Unit)? = null,
+    wallpaperSeedColor: Color? = null,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
@@ -362,6 +365,7 @@ fun SharedAppThemeBottomSheet(
                 onCustomThemeDeleted = onCustomThemeDeleted,
                 winterThemeEnabled = winterThemeEnabled,
                 onWinterThemeChanged = onWinterThemeChanged,
+                wallpaperSeedColor = wallpaperSeedColor,
             )
             Spacer(Modifier.height(16.dp))
             TextButton(
@@ -391,6 +395,7 @@ fun SharedAppThemeControls(
     onCustomThemeDeleted: (String) -> Unit,
     winterThemeEnabled: Boolean = true,
     onWinterThemeChanged: ((Boolean) -> Unit)? = null,
+    wallpaperSeedColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -439,12 +444,23 @@ fun SharedAppThemeControls(
         // Android benchmark: keyed lazy rows so swatch recomposition stays scoped
         // to the changed item.
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // A host with its own default palette offers the wallpaper colours as one more choice.
+            if (wallpaperSeedColor != null) {
+                item(key = "app-default") {
+                    ThemeSwatch(
+                        color = AppDefaultSwatchColor,
+                        selected = appSeedColor == null,
+                        label = readerString("app_theme_app_default", "Episteme"),
+                        onClick = { onSeedColorChanged(null) }
+                    )
+                }
+            }
             item(key = "dynamic") {
                 ThemeSwatch(
-                    color = MaterialTheme.colorScheme.primary,
-                    selected = appSeedColor == null,
+                    color = wallpaperSeedColor ?: MaterialTheme.colorScheme.primary,
+                    selected = appSeedColor == wallpaperSeedColor,
                     label = readerString("app_theme_dynamic", "Dynamic"),
-                    onClick = { onSeedColorChanged(null) }
+                    onClick = { onSeedColorChanged(wallpaperSeedColor) }
                 )
             }
             items(AppThemePresets.size, key = { it }) { index ->
@@ -1238,6 +1254,8 @@ private data class AppThemePreset(
     val nameFallback: String,
     val color: Color
 )
+
+private val AppDefaultSwatchColor = Color(0xFF0B5F43)
 
 private val AppThemePresets = listOf(
     AppThemePreset("desktop_theme_preset_ocean", "Ocean", Color(0xFF00668B)),

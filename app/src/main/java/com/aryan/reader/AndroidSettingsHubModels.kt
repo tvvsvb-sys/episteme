@@ -56,6 +56,8 @@ fun androidSettingsHubInput(
         includeHideReaderAi = !isOfflineBuild,
         includeCloudLocalDataClear = supportsSync,
         supportProjectAvailable = isOssBuild,
+        includeListen = true,
+        includeCatalogs = !isOfflineBuild,
         isTabsEnabled = uiState.isTabsEnabled,
         isSyncEnabled = uiState.isSyncEnabled,
         isFolderSyncEnabled = uiState.isFolderSyncEnabled,

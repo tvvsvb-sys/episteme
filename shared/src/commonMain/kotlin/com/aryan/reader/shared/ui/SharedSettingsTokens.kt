@@ -22,7 +22,7 @@ internal object SharedSettingsTokens {
     val ScreenGutterCompact = 16.dp
     val ScreenGutterExpanded = 24.dp
     val CompactContentMaxWidth = 720.dp
-    val NavigationPaneWidth = 340.dp
+    val NavigationPaneWidth = 300.dp
     val TwoPaneMaxWidth = 1280.dp
 
     val RowMinHeight = 56.dp
@@ -32,8 +32,8 @@ internal object SharedSettingsTokens {
     val ChevronSize = 20.dp
     /** Leading badge in a row: the icon sits inside it, so the divider starts at its end. */
     val IconBadgeSize = 36.dp
-    /** Row padding + badge + the gap before the title, so dividers start under the text. */
-    val DividerInset = 68.dp
+    /** Dividers start under the row's text. */
+    val DividerInset = 16.dp
 
     val ExpandedBreakpoint = 840.dp
 

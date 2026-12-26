@@ -24,6 +24,8 @@ class SettingsHubReachabilityTest {
             isProUser = true,
             syncAvailable = true,
             folderSyncAvailable = true,
+            includeListen = true,
+            includeCatalogs = true,
         ),
     )
 

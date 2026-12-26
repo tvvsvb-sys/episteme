@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -132,7 +133,10 @@ fun SettingsScreen(
 
     val reduceMotion = rememberReaderMotionPolicy().reduceMotion
     var query by remember { mutableStateOf("") }
-    var settingsDestination by remember { mutableStateOf(SharedSettingsDestination.ROOT) }
+    var settingsDestination by rememberSaveable {
+        val back = navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>(RETURNING_TO_SETTINGS) == true
+        mutableStateOf(if (back) SharedSettingsDestination.LISTEN_CATALOGS else SharedSettingsDestination.ROOT)
+    }
     var showAppThemePanel by remember { mutableStateOf(false) }
     var showBehaviorDialog by remember { mutableStateOf(false) }
     var showStartupBehaviorDialog by remember { mutableStateOf(false) }
@@ -290,6 +294,14 @@ fun SettingsScreen(
 
     BackHandler(enabled = query.isNotBlank() || settingsDestination != SharedSettingsDestination.ROOT) {
         navigateBackFromSettings()
+    }
+
+    // Listen and catalogs are library sections, so their players, downloads and links keep working
+    // as they are. Settings is only the way in, and back returns here.
+    fun openLibraryPlace(section: com.aryan.reader.shared.ui.MobileUnifiedLibrarySection) {
+        navController.previousBackStackEntry?.savedStateHandle?.set(OPENED_FROM_SETTINGS, true)
+        viewModel.setUnifiedLibrarySection(section.persistedValue)
+        onBackClick()
     }
 
     Scaffold(
@@ -450,6 +462,8 @@ fun SettingsScreen(
                     SharedSettingsAction.HELP_FEEDBACK -> navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.FEEDBACK)
                     SharedSettingsAction.SUPPORT -> navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.SUPPORT_PROJECT)
                     SharedSettingsAction.ABOUT -> showAboutDialog = true
+                    SharedSettingsAction.LISTEN -> openLibraryPlace(com.aryan.reader.shared.ui.MobileUnifiedLibrarySection.AUDIOBOOKS)
+                    SharedSettingsAction.CATALOGS -> openLibraryPlace(com.aryan.reader.shared.ui.MobileUnifiedLibrarySection.CATALOGS)
                     SharedSettingsAction.PDF_READER_DEFAULTS -> viewModel.showBanner(context.getString(R.string.pdf_specific_settings_existing_reader))
                     SharedSettingsAction.TEXT_READER_DEFAULTS,
                     SharedSettingsAction.READER_TOOLBAR,
@@ -606,6 +620,12 @@ fun SettingsScreen(
         )
     }
 }
+
+/** Set on the library's back stack entry when Listen or Catalogs was opened from Settings. */
+internal const val OPENED_FROM_SETTINGS = "library_opened_from_settings"
+
+/** Set on the same entry on the way back, so Settings opens where it was left. */
+internal const val RETURNING_TO_SETTINGS = "library_returning_to_settings"
 
 private fun saveAndroidPdfReaderDefaultSettings(
     context: Context,
