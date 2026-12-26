@@ -715,6 +715,10 @@ class PdfDrawingState {
     private fun savedAngle(angle: Float, unknown: Float): Float =
         if (angle == unknown) unknown else (angle * 100f).roundToInt() / 100f
 
+    /** One pointer sample of the stroke in flight, in screen pixels, for the writing sounds. */
+    @Suppress("UNUSED_PARAMETER")
+    fun onStrokeMove(xPx: Float, yPx: Float, eventTimeMillis: Long) = Unit
+
     /** Eraser strokes never create a [currentAnnotation] but still count as drawing. */
     fun onEraserStrokeStart() {
         isStrokeInProgress = true

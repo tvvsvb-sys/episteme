@@ -1992,6 +1992,9 @@ internal fun PdfVerticalReader(
                                 globalEraserPosition = sample.position
                             }
 
+                            drawingState.onStrokeMove(
+                                sample.position.x, sample.position.y, sample.eventTimeMillis
+                            )
                             val dragData = getPageAndPoint(sample)
                             if (dragData != null) {
                                 val (pageIndex, point) = dragData

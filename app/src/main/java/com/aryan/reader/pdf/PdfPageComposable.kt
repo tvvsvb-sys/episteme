@@ -3742,6 +3742,9 @@ internal fun PdfPageComposable(
                                 eraserPosition = sample.position
                             }
                             if (!strokeInFlight) return
+                            drawingState?.onStrokeMove(
+                                sample.position.x, sample.position.y, sample.eventTimeMillis
+                            )
                             val point = toPagePoint(sample, eventTimeOrigin) ?: return
                             onDraw(point, isEraserOverride)
                         }
