@@ -146,6 +146,12 @@ object SharedPdfInkRenderer {
         val strokeWidthPx = effectiveStrokeWidthPx(annotation.strokeWidth, widthPx)
         val color = Color(annotation.colorArgb)
 
+        sharedPdfPenPath(
+            annotation.tool, annotation.points, SharedPdfPagePointReader, annotation.strokeWidth, widthPx, heightPx,
+        )?.let { path ->
+            return SharedPdfInkRenderData.Fountain(path, sharedPdfPenColor(annotation.tool, color))
+        }
+
         if (annotation.points.size == 1) {
             val point = annotation.points.first()
             val x = point.x * widthPx

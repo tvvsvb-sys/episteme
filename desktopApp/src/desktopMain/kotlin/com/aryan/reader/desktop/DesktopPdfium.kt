@@ -11,7 +11,6 @@ import com.aryan.reader.shared.opds.OpdsCatalog
 import com.aryan.reader.shared.opds.OpdsStreamReference
 import com.aryan.reader.shared.pdf.PDF_MAX_ZOOM_SCALE
 import com.aryan.reader.shared.pdf.PdfPageBounds
-import com.aryan.reader.shared.pdf.PdfPagePoint
 import com.aryan.reader.shared.pdf.PdfZoomSpec
 import com.aryan.reader.shared.pdf.PdfiumAnnotationSubtype
 import com.aryan.reader.shared.pdf.SharedPdfReflowImagePlan
@@ -37,11 +36,11 @@ import com.aryan.reader.shared.pdf.sharedPdfReflowSpanCueResolver
 import com.aryan.reader.shared.pdf.SharedPdfRichPageLayout
 import com.aryan.reader.shared.pdf.SharedPdfSearchIndex
 import com.aryan.reader.shared.pdf.SharedPdfSearchResult
+import com.aryan.reader.shared.pdf.pdfInkAppearance
 import com.aryan.reader.shared.pdf.pdfInkAppearancePoints
 import com.aryan.reader.shared.pdf.sharedPdfDisplayPointToMediabox
 import com.aryan.reader.shared.pdf.sharedPdfDisplayRectToMediabox
 import com.aryan.reader.shared.pdf.sharedPdfHighlightExportColorArgb
-import com.aryan.reader.shared.pdf.sharedPdfInkAppearanceContent
 import com.aryan.reader.shared.pdf.sharedPdfInkAnnotationDictColorArgb
 import com.aryan.reader.shared.pdf.sharedPdfInkExportColorArgb
 import com.aryan.reader.shared.pdf.sharedPdfInkStrokeWidthPdfUnits
@@ -1692,20 +1691,7 @@ object DesktopPdfium {
                     // Preview.app draws the annotation border rectangle when /AP is missing
                     // and does not rebuild the path from /InkList. SetBorder clears any
                     // existing appearance, so install the stroke stream after the border.
-                    val appearance = sharedPdfInkAppearanceContent(
-                        pagePoints = exportPoints.map { point ->
-                            val (x, y) = sharedPdfDisplayPointToMediabox(
-                                xNorm = point.x,
-                                yNorm = point.y,
-                                displayWidth = pageWidth,
-                                displayHeight = pageHeight,
-                                rotationDegrees = rotationDegrees,
-                            ) ?: return@usePointer false
-                            PdfPagePoint(x = x, y = y)
-                        },
-                        strokeWidthPdfUnits = strokeWidth,
-                        colorArgb = inkColorArgb,
-                    )
+                    val appearance = annotation.pdfInkAppearance(pageWidth, pageHeight, rotationDegrees)
                     if (appearance.isNotEmpty()) {
                         setPdfiumAnnotationAppearance(annot, appearance)
                     }

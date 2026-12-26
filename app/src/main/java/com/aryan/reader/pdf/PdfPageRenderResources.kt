@@ -19,6 +19,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.aryan.reader.shared.pdf.PdfPagePoint
+import kotlin.math.roundToInt
+import com.aryan.reader.shared.pdf.sharedPdfUsesPenGeometry
+import com.aryan.reader.shared.pdf.sharedPdfPenPath
+import com.aryan.reader.shared.pdf.sharedPdfPenColor
+import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
+import com.aryan.reader.shared.pdf.SharedPdfInkSmoother
+import com.aryan.reader.shared.pdf.SharedPdfInkPointReader
+import com.aryan.reader.shared.pdf.PDF_INK_UNKNOWN
 import com.aryan.reader.shared.pdf.SharedPdfInkRenderer
 import com.aryan.reader.shared.pdf.buildPdfInkCubicSegments
 import com.aryan.reader.shared.pdf.canPoolPdfBitmap
@@ -389,6 +397,13 @@ internal object PdfAnnotationRenderHelper {
         val startTime = System.nanoTime()
         if (annot.points.isEmpty()) return null
 
+        val penTool = annot.inkType.toSharedPdfInkTool()
+        sharedPdfPenPath(
+            penTool, annot.points, PdfPointReader, annot.strokeWidth, widthPx.toFloat(), heightPx.toFloat(),
+        )?.let { path ->
+            return AnnotationRenderData.Fountain(path = path, color = sharedPdfPenColor(penTool, annot.color))
+        }
+
         if (annot.points.size == 1) {
             val point = annot.points[0]
             val x = point.x * widthPx
@@ -542,6 +557,35 @@ internal object PdfAnnotationRenderHelper {
     }
 }
 
+internal object PdfPointReader : SharedPdfInkPointReader<PdfPoint> {
+    override fun x(point: PdfPoint) = point.x
+    override fun y(point: PdfPoint) = point.y
+    override fun timestamp(point: PdfPoint) = point.timestamp
+    override fun pressure(point: PdfPoint) = point.pressure
+    override fun tilt(point: PdfPoint) = point.tilt
+}
+
+/** Keeps the shape of every saved stroke, so finishing a stroke builds that one and not the whole page. */
+internal class PdfAnnotationRenderCache {
+    private var widthPx = 0
+    private var heightPx = 0
+    private var entries = IdentityHashMap<PdfAnnotation, AnnotationRenderData>()
+
+    fun renderDataFor(annotations: List<PdfAnnotation>, widthPx: Int, heightPx: Int): List<AnnotationRenderData> {
+        if (widthPx != this.widthPx || heightPx != this.heightPx) entries.clear()
+        this.widthPx = widthPx
+        this.heightPx = heightPx
+        val previous = entries
+        val next = IdentityHashMap<PdfAnnotation, AnnotationRenderData>(annotations.size)
+        val result = annotations.mapNotNull { annotation ->
+            (previous[annotation] ?: PdfAnnotationRenderHelper.createRenderData(annotation, widthPx, heightPx))
+                ?.also { next[annotation] = it }
+        }
+        entries = next
+        return result
+    }
+}
+
 /**
  * The stroke currently under the user's finger.
  *
@@ -555,6 +599,11 @@ internal object PdfAnnotationRenderHelper {
 @Stable
 class PdfDrawingState {
     private val currentPoints = mutableStateListOf<PdfPoint>()
+    private val smoother = SharedPdfInkSmoother()
+    private var smoothing = false
+
+    /** Takes effect from the next stroke; saved ink never changes with it. */
+    var pressureSensitivity: SharedPdfPressureSensitivity = SharedPdfPressureSensitivity.NORMAL
 
     var currentAnnotation by mutableStateOf<PdfAnnotation?>(null)
         private set
@@ -570,7 +619,10 @@ class PdfDrawingState {
     fun onDrawStart(pageIndex: Int, point: PdfPoint, type: InkType, color: Color, width: Float) {
         isStrokeInProgress = true
         currentPoints.clear()
-        currentPoints.add(point)
+        smoothing = sharedPdfUsesPenGeometry(type.toSharedPdfInkTool(), strokeHasPressure = true) && point.pressure >= 0f
+        smoother.reset()
+        smoother.sensitivity = pressureSensitivity
+        addPoint(point, keepTilt = type == InkType.PENCIL)
         currentAnnotation = PdfAnnotation(
             type = AnnotationType.INK,
             inkType = type,
@@ -583,9 +635,36 @@ class PdfDrawingState {
 
     fun onDraw(point: PdfPoint) {
         val annotation = currentAnnotation ?: return
-        currentPoints.add(point)
+        addPoint(point, keepTilt = annotation.inkType == InkType.PENCIL)
         currentAnnotation = annotation.copy(points = currentPoints)
     }
+
+    /**
+     * Stylus samples are smoothed as they arrive, which also refines the last few
+     * points already shown. Finger, mouse and highlighter points are stored as
+     * they come, without stylus fields.
+     */
+    private fun addPoint(point: PdfPoint, keepTilt: Boolean) {
+        if (!smoothing) {
+            currentPoints.add(PdfPoint(point.x, point.y, point.timestamp))
+            return
+        }
+        // A sample that lost its pressure (a dropped event) keeps the last known one.
+        if (point.pressure >= 0f) lastPressure = point.pressure
+        smoother.add(point.x, point.y, point.timestamp, lastPressure)
+        currentPoints.add(PdfPoint(point.x, point.y, point.timestamp, tilt = if (keepTilt) savedTilt(point.tilt) else PDF_INK_UNKNOWN))
+        for (age in 0 until smoother.revisedCount) {
+            val index = currentPoints.lastIndex - age
+            currentPoints[index] = currentPoints[index].copy(
+                x = smoother.x(age), y = smoother.y(age), pressure = smoother.pressure(age),
+            )
+        }
+    }
+
+    private var lastPressure = 0f
+
+    /** Rounded as the save format rounds it, so a reloaded stroke is identical. */
+    private fun savedTilt(tilt: Float): Float = if (tilt < 0f) PDF_INK_UNKNOWN else (tilt * 100f).roundToInt() / 100f
 
     /** Eraser strokes never create a [currentAnnotation] but still count as drawing. */
     fun onEraserStrokeStart() {

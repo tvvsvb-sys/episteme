@@ -34,10 +34,14 @@ private const val MAX_PDF_ANNOTATION_DICT_ALPHA = 254
  * alpha the palette always stores — highlighters are therefore capped at it so legacy
  * opaque strokes cannot export as a solid smear.
  *
- * Any other tool keeps its stored colour untouched.
+ * Marker ink carries its on-screen opacity too. Any other tool keeps its stored colour untouched.
  */
 fun sharedPdfInkExportColorArgb(tool: PdfInkTool, colorArgb: Int): Int {
-    if (tool != PdfInkTool.HIGHLIGHTER && tool != PdfInkTool.HIGHLIGHTER_ROUND) return colorArgb
+    if (tool != PdfInkTool.HIGHLIGHTER && tool != PdfInkTool.HIGHLIGHTER_ROUND) {
+        val penAlpha = sharedPdfPenAlpha(tool)
+        if (penAlpha >= 1f) return colorArgb
+        return ((((colorArgb ushr 24) and 0xFF) * penAlpha).roundToInt() shl 24) or (colorArgb and 0x00FFFFFF)
+    }
     val storedAlpha = (colorArgb ushr 24) and 0xFF
     val alpha = when {
         storedAlpha == 0 -> SharedPdfHighlighterPalette.DefaultAlpha

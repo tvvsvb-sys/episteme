@@ -2,6 +2,9 @@ package com.aryan.reader.pdf
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.aryan.reader.pdf.data.PdfAnnotation
+import com.aryan.reader.shared.pdf.PDF_INK_UNKNOWN
+import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -132,5 +135,45 @@ class PdfDrawingStateTest {
         drawingState.updateDrag(point(0.4f, 0.25f))
 
         assertNull(drawingState.currentAnnotation)
+    }
+
+    @Test
+    fun `stylus pressure is kept with the stroke and shaped by the sensitivity`() {
+        fun draw(sensitivity: SharedPdfPressureSensitivity): PdfAnnotation {
+            val state = PdfDrawingState().apply { pressureSensitivity = sensitivity }
+            state.onDrawStart(0, PdfPoint(0.1f, 0.2f, 1L, pressure = 0.3f, tilt = 0.5f), InkType.BRUSH, Color.Black, 0.008f)
+            repeat(30) { state.onDraw(PdfPoint(0.1f + it * 0.002f, 0.2f, 5L + it * 4, pressure = 0.3f, tilt = 0.5f)) }
+            return requireNotNull(state.onDrawEnd())
+        }
+
+        val light = draw(SharedPdfPressureSensitivity.LIGHT).points
+        val firm = draw(SharedPdfPressureSensitivity.FIRM).points
+        assertEquals(31, light.size)
+        assertTrue(light.zip(firm).all { (a, b) -> a.pressure > b.pressure && b.pressure > 0f })
+        assertTrue("only the pencil uses tilt", light.all { it.tilt == PDF_INK_UNKNOWN })
+    }
+
+    @Test
+    fun `what is on screen at pen up is exactly what is saved`() {
+        val state = PdfDrawingState()
+        state.onDrawStart(0, PdfPoint(0.1f, 0.2f, 1L, pressure = 0.2f), InkType.PEN, Color.Black, 0.008f)
+        repeat(40) { state.onDraw(PdfPoint(0.1f + it * 0.002f, 0.2f + (it % 3) * 0.0004f, 5L + it * 4, pressure = 0.2f + it * 0.01f)) }
+        val shown = requireNotNull(state.currentAnnotation).points.toList()
+        assertEquals(shown, requireNotNull(state.onDrawEnd()).points)
+    }
+
+    @Test
+    fun `finger ink and highlighters are stored as they always were`() {
+        val finger = PdfDrawingState()
+        finger.onDrawStart(0, PdfPoint(0.1f, 0.2f, 1L), InkType.PEN, Color.Black, 0.008f)
+        repeat(10) { finger.onDraw(PdfPoint(0.1f + it * 0.01f, 0.2f + (it % 2) * 0.01f, 5L + it)) }
+        val saved = requireNotNull(finger.onDrawEnd()).points
+        assertEquals(PdfPoint(0.1f + 9 * 0.01f, 0.2f + 0.01f, 14L), saved.last())
+        assertTrue(saved.none { it.pressure >= 0f })
+
+        val highlighter = PdfDrawingState()
+        highlighter.onDrawStart(0, PdfPoint(0.1f, 0.2f, 1L, pressure = 0.4f), InkType.HIGHLIGHTER, Color.Yellow, 0.035f)
+        highlighter.onDraw(PdfPoint(0.2f, 0.2f, 5L, pressure = 0.9f))
+        assertEquals(listOf(PdfPoint(0.1f, 0.2f, 1L), PdfPoint(0.2f, 0.2f, 5L)), requireNotNull(highlighter.onDrawEnd()).points)
     }
 }

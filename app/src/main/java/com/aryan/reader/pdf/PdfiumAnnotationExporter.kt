@@ -40,19 +40,16 @@ import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.pdf.PdfAnnotationKind
 import com.aryan.reader.shared.pdf.PdfInkTool
 import com.aryan.reader.shared.pdf.PdfPageBounds
-import com.aryan.reader.shared.pdf.PdfPagePoint
 import com.aryan.reader.shared.pdf.SharedPdfAnnotation
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationExportMapper
 import com.aryan.reader.shared.pdf.SharedPdfRichTextAlign
 import com.aryan.reader.shared.pdf.sharedPdfTextBoxParagraphAlignments
+import com.aryan.reader.shared.pdf.pdfInkAppearance
 import com.aryan.reader.shared.pdf.pdfInkAppearancePoints
 import com.aryan.reader.shared.pdf.persistedPdfInkTool
-import com.aryan.reader.shared.pdf.sharedPdfDisplayPointToMediabox
 import com.aryan.reader.shared.pdf.sharedPdfHighlightExportColorArgb
-import com.aryan.reader.shared.pdf.sharedPdfInkAppearanceContent
 import com.aryan.reader.shared.pdf.sharedPdfInkAnnotationDictColorArgb
 import com.aryan.reader.shared.pdf.sharedPdfInkExportColorArgb
-import com.aryan.reader.shared.pdf.sharedPdfInkStrokeWidthPdfUnits
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -313,14 +310,10 @@ internal object PdfiumAnnotationExporter {
             // The native bridge maps /InkList through the rotation-aware
             // display→page-space transform; the appearance must use that same transform,
             // not a rotation-blind x*W,(1-y)*H, or rotated pages export offset strokes.
-            inkAppearances[index] = sharedPdfInkAppearanceContent(
-                pagePoints = points.toMediaboxPagePoints(
-                    displayWidth = pageWidth,
-                    displayHeight = pageHeight,
-                    rotationDegrees = pageSize.rotationDegrees,
-                ),
-                strokeWidthPdfUnits = sharedPdfInkStrokeWidthPdfUnits(annotation.strokeWidth, pageWidth),
-                colorArgb = inkColorArgb,
+            inkAppearances[index] = annotation.pdfInkAppearance(
+                displayWidth = pageWidth,
+                displayHeight = pageHeight,
+                rotationDegrees = pageSize.rotationDegrees,
             )
             points.forEach { point ->
                 inkPoints[inkPointCursor++] = point.x
@@ -947,20 +940,6 @@ internal object PdfiumAnnotationExporter {
                 }
             }
         }
-    }
-
-    private fun List<PdfPagePoint>.toMediaboxPagePoints(
-        displayWidth: Float,
-        displayHeight: Float,
-        rotationDegrees: Int,
-    ): List<PdfPagePoint> = mapNotNull { point ->
-        sharedPdfDisplayPointToMediabox(
-            xNorm = point.x,
-            yNorm = point.y,
-            displayWidth = displayWidth,
-            displayHeight = displayHeight,
-            rotationDegrees = rotationDegrees,
-        )?.let { (x, y) -> PdfPagePoint(x, y) }
     }
 
     private fun pageSizeFor(pageSizes: List<PdfiumPageSize>, pageIndex: Int): PdfiumPageSize =
