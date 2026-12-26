@@ -160,23 +160,72 @@ enum class ReaderTexture(
 
 private const val ReaderTextureDarkSuffix = "_dark"
 
-/** The texture a stored id refers to; both tiles of a neutral paper map to the same entry. */
-fun readerTextureForId(textureId: String?): ReaderTexture? {
-    if (textureId == null) return null
-    return ReaderTexture.entries.firstOrNull { it.id == textureId }
-        ?: ReaderTexture.entries.firstOrNull { it.darkAssetPath != null && it.id + ReaderTextureDarkSuffix == textureId }
+private const val ReaderTextureGrainSeparator = '@'
+
+/** Above this the darkest grain starts to compete with small print. */
+const val MaxReaderPaperGrain = 1.5f
+
+private fun neutralPaperTileId(textureId: String?): String? {
+    val tileId = textureId?.substringBefore(ReaderTextureGrainSeparator) ?: return null
+    val surfaceId = tileId.removeSuffix(ReaderTextureDarkSuffix)
+    return tileId.takeIf { ReaderTexture.entries.any { it.darkAssetPath != null && it.id == surfaceId } }
 }
 
-fun readerTextureAssetPath(textureId: String?): String? =
-    readerTextureForId(textureId)?.let { if (textureId == it.id) it.assetPath else it.darkAssetPath }
+/** The texture a stored id refers to; every tile and grain of a neutral paper maps to one entry. */
+fun readerTextureForId(textureId: String?): ReaderTexture? {
+    val id = neutralPaperTileId(textureId)?.removeSuffix(ReaderTextureDarkSuffix) ?: textureId
+    return ReaderTexture.entries.firstOrNull { it.id == id }
+}
+
+fun readerTextureAssetPath(textureId: String?): String? {
+    val texture = readerTextureForId(textureId) ?: return null
+    return if (isDarkPaperTile(textureId)) texture.darkAssetPath else texture.assetPath
+}
+
+private fun isDarkPaperTile(textureId: String?): Boolean =
+    neutralPaperTileId(textureId)?.endsWith(ReaderTextureDarkSuffix) == true
 
 /**
  * The id to store for [textureId] on a light or dark page. Only neutral papers change: textures
  * are multiplied over light pages and screened over dark ones, so the wrong tile would wash out.
  */
 fun readerTextureIdForPage(textureId: String?, isDarkPage: Boolean): String? {
-    val texture = readerTextureForId(textureId)?.takeIf { it.darkAssetPath != null } ?: return textureId
-    return if (isDarkPage) texture.id + ReaderTextureDarkSuffix else texture.id
+    if (neutralPaperTileId(textureId) == null) return textureId
+    val tileId = readerTextureForId(textureId)!!.id + if (isDarkPage) ReaderTextureDarkSuffix else ""
+    return paperIdWithGrain(tileId, readerTextureGrain(textureId))
+}
+
+/**
+ * Grain strength of a neutral paper, 1 being the tile as shipped. The reader's texture strength
+ * stops at 100%, which is already Android's default, so stronger grain is part of the texture id
+ * instead: other textures and saved strengths are unaffected. Values below 1 belong to the slider.
+ */
+fun readerTextureGrain(textureId: String?): Float {
+    if (neutralPaperTileId(textureId) == null) return 1f
+    val percent = textureId?.substringAfter(ReaderTextureGrainSeparator, "")?.toIntOrNull() ?: return 1f
+    return (percent / 100f).coerceIn(1f, MaxReaderPaperGrain)
+}
+
+fun readerTextureIdWithGrain(textureId: String?, grain: Float): String? =
+    neutralPaperTileId(textureId)?.let { paperIdWithGrain(it, grain) } ?: textureId
+
+private fun paperIdWithGrain(tileId: String, grain: Float): String {
+    val percent = (grain.coerceIn(1f, MaxReaderPaperGrain) * 100f).roundToInt()
+    return if (percent == 100) tileId else "$tileId$ReaderTextureGrainSeparator$percent"
+}
+
+/** 4x5 colour matrix that applies [readerTextureGrain] to a tile, or null when there is nothing to do. */
+fun readerPaperGrainMatrix(textureId: String?): FloatArray? {
+    val grain = readerTextureGrain(textureId)
+    if (grain == 1f) return null
+    // Grain is measured from the end of the range that leaves the page untouched when blended.
+    val offset = if (isDarkPaperTile(textureId)) 0f else 255f * (1f - grain)
+    return floatArrayOf(
+        grain, 0f, 0f, 0f, offset,
+        0f, grain, 0f, 0f, offset,
+        0f, 0f, grain, 0f, offset,
+        0f, 0f, 0f, 1f, 0f,
+    )
 }
 
 fun ReaderTheme.withTextureForPage(): ReaderTheme = copy(textureId = readerTextureIdForPage(textureId, isDark))

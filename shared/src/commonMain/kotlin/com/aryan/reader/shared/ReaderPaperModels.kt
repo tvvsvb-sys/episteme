@@ -27,8 +27,8 @@ enum class ReaderPaperColor(
     SAGE("sage", "Sage", Color(0xFFDDE8D5), Color(0xFF1C261A)),
     PALE_BLUE("pale_blue", "Pale Blue", Color(0xFFDFEBF7), Color(0xFF17222E)),
     LAVENDER_GREY("lavender_grey", "Lavender Grey", Color(0xFFE4E1EC), Color(0xFF221F2B)),
-    SLATE("slate", "Slate", Color(0xFF343C47), Color(0xFFF2F4F7), isDark = true),
-    NEAR_BLACK("near_black", "Near Black", Color(0xFF17171A), Color(0xFFE9E7E2), isDark = true),
+    SLATE("slate", "Slate", Color(0xFF2A313B), Color(0xFFF7F9FB), isDark = true),
+    NEAR_BLACK("near_black", "Near Black", Color(0xFF17171A), Color(0xFFEFEDE8), isDark = true),
 }
 
 /** Colour-neutral surfaces: the grain comes from the texture, the colour from the theme's page. */

@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.shared.ReaderTexture
+import com.aryan.reader.shared.readerTextureIdWithGrain
 import com.aryan.reader.shared.ReaderAutoScrollProfile
 import com.aryan.reader.shared.ReaderMusicianHoldDurationMillis
 import com.aryan.reader.shared.currentTimestamp
@@ -166,7 +167,7 @@ internal fun SharedMobileEpubMusicianOverlay(
 
 @Composable
 internal fun sharedMobileEpubTextureBitmap(textureId: String?): ImageBitmap? {
-    val resource = when (textureId) {
+    val resource = when (readerTextureIdWithGrain(textureId, 1f)) {
         ReaderTexture.NATURAL_WHITE.id -> Res.drawable.ep_naturalwhite
         ReaderTexture.RETINA_WOOD.id -> Res.drawable.retina_wood
         ReaderTexture.LIGHT_VENEER.id -> Res.drawable.light_veneer
@@ -194,8 +195,9 @@ internal fun sharedMobileEpubTextureBitmap(textureId: String?): ImageBitmap? {
         "paper_handmade" -> Res.drawable.paper_handmade
         "paper_handmade_dark" -> Res.drawable.paper_handmade_dark
         else -> null
-    }
-    return resource?.let { imageResource(it) }
+    } ?: return null
+    val tile = imageResource(resource)
+    return remember(tile, textureId) { tile.withReaderPaperGrain(textureId) }
 }
 
 internal fun sharedMobileEpubAutoScrollStartScript(speed: Float): String {

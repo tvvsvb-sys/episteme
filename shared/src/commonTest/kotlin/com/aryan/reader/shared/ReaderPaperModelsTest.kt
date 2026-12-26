@@ -68,4 +68,41 @@ class ReaderPaperModelsTest {
         assertNull(ReaderPaperPreset.forThemeId("sepia"))
         assertNull(ReaderPaperPreset.forThemeId(null))
     }
+
+    @Test
+    fun `stronger grain is stored in the id of neutral papers only`() {
+        val strong = readerTextureIdWithGrain("paper_linen", 1.5f)
+        assertEquals("paper_linen@150", strong)
+        assertEquals(1.5f, readerTextureGrain(strong))
+        assertEquals(ReaderTexture.LINEN, readerTextureForId(strong))
+        assertEquals(ReaderTexture.LINEN.assetPath, readerTextureAssetPath(strong))
+        assertEquals("paper_linen_dark@150", readerTextureIdForPage(strong, isDarkPage = true))
+        assertEquals("Linen", readerTextureDisplayName(strong))
+
+        assertEquals("paper_linen", readerTextureIdWithGrain(strong, 1f))
+        assertEquals("paper_linen", readerTextureIdWithGrain("paper_linen", 0.4f))
+        assertEquals("paper_linen@${(MaxReaderPaperGrain * 100).toInt()}", readerTextureIdWithGrain("paper_linen", 99f))
+        listOf(null, "slate", ReaderTexture.NATURAL_WHITE.id, "file:/tex@150.png").forEach {
+            assertEquals(it, readerTextureIdWithGrain(it, 1.5f))
+            assertEquals(1f, readerTextureGrain(it))
+        }
+        listOf("paper_linen@", "paper_linen@abc", "paper_linen@20").forEach {
+            assertEquals(1f, readerTextureGrain(it), it)
+            assertEquals(ReaderTexture.LINEN, readerTextureForId(it))
+        }
+    }
+
+    @Test
+    fun `boosting grain moves pixels away from the neutral end of each tile`() {
+        fun boosted(level: Float, textureId: String): Float {
+            val matrix = readerPaperGrainMatrix(textureId)!!
+            return matrix[0] * level + matrix[4]
+        }
+        assertNull(readerPaperGrainMatrix("paper_linen"))
+        assertNull(readerPaperGrainMatrix("slate"))
+        assertEquals(255f, boosted(255f, "paper_linen@150"))
+        assertEquals(225f, boosted(235f, "paper_linen@150"))
+        assertEquals(0f, boosted(0f, "paper_linen_dark@150"))
+        assertEquals(30f, boosted(20f, "paper_linen_dark@150"))
+    }
 }

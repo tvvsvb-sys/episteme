@@ -746,7 +746,7 @@ fun SharedReaderThemeControls(
                             SharedReaderTextureChoice(
                                 choice = choice,
                                 selected = !choice.isImportAction &&
-                                    readerTextureIdForPage(settings.textureId, isDarkPage = false) == choice.textureId,
+                                    (readerTextureForId(settings.textureId)?.id ?: settings.textureId) == choice.textureId,
                                 texturePreviewContent = texturePreviewContent,
                                 onSelected = {
                                     if (choice.isImportAction) {
@@ -1191,7 +1191,7 @@ internal fun SharedReaderCustomThemeDialog(
                                 SharedReaderTextureChoice(
                                     choice = choice,
                                     selected = !choice.isImportAction &&
-                                        readerTextureIdForPage(textureId, isDarkPage = false) == choice.textureId,
+                                        (readerTextureForId(textureId)?.id ?: textureId) == choice.textureId,
                                     texturePreviewContent = texturePreviewContent,
                                     onSelected = {
                                         if (choice.isImportAction) {

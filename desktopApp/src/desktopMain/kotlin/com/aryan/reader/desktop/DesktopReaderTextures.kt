@@ -1,12 +1,16 @@
 package com.aryan.reader.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.aryan.reader.shared.ReaderTextureFilePrefix
 import com.aryan.reader.shared.ReaderTextureImportExtensions
+import com.aryan.reader.shared.readerPaperGrainMatrix
 import com.aryan.reader.shared.readerTextureAssetPath
 import com.aryan.reader.shared.readerTextureMimeTypeForExtension
+import com.aryan.reader.shared.ui.withReaderPaperGrain
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import java.util.Locale
@@ -48,6 +52,11 @@ internal object DesktopReaderTextures {
 
     fun dataUriFor(textureId: String): String? {
         return dataUriCache.getOrPut(textureId) {
+            if (readerPaperGrainMatrix(textureId) != null) {
+                val image = imageBitmapFor(textureId) ?: return@getOrPut null
+                val png = ByteArrayOutputStream().also { ImageIO.write(image.toAwtImage(), "png", it) }.toByteArray()
+                return@getOrPut "data:image/png;base64," + Base64.getEncoder().encodeToString(png)
+            }
             val bytes = bytesFor(textureId) ?: return@getOrPut null
             val extension = textureExtension(textureId)
             "data:${readerTextureMimeTypeForExtension(extension)};base64," +
@@ -60,7 +69,7 @@ internal object DesktopReaderTextures {
         return imageCache.getOrPut(id) {
             val bytes = bytesFor(id) ?: return@getOrPut null
             runCatching {
-                ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap()
+                ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap()?.withReaderPaperGrain(id)
             }.getOrNull()
         }
     }
