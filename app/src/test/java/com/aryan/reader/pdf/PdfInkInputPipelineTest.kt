@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import com.aryan.reader.shared.pdf.SharedPdfInkSample
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -29,6 +30,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.time.Duration
 import kotlin.math.PI
@@ -47,6 +49,7 @@ class PdfInkInputPipelineTest {
     private val samples = mutableListOf<SharedPdfInkSample>()
     private val drawing = PdfDrawingState()
     private lateinit var view: View
+    private lateinit var controller: ActivityController<ComponentActivity>
     private var downMillis = 0L
 
     @Before
@@ -54,7 +57,8 @@ class PdfInkInputPipelineTest {
         val application = RuntimeEnvironment.getApplication()
         shadowOf(application.packageManager)
             .addActivityIfNotPresent(android.content.ComponentName(application, ComponentActivity::class.java))
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
         val policy = PdfPenInputPolicy()
         val compose = ComposeView(activity)
         compose.setContent {
@@ -92,6 +96,13 @@ class PdfInkInputPipelineTest {
         idle(100)
         view = compose
         assertTrue(view.width > 0)
+    }
+
+    /** Compose keeps one frame dispatcher for all tests: a frame still pending at the end would block the next test. */
+    @After
+    fun tearDown() {
+        controller.pause().stop().destroy()
+        repeat(5) { idle(100) }
     }
 
     private fun idle(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
