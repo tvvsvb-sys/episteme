@@ -1,5 +1,7 @@
 package com.aryan.reader.shared.pdf
 
+import com.aryan.reader.shared.ReaderPaperColor
+import com.aryan.reader.shared.ReaderTexture
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -265,22 +267,26 @@ class SharedPdfVirtualPagesTest {
     }
 
     @Test
-    fun `page pattern is inserted changed and persisted with its blank page`() {
-        val ruled = SharedPagePatternSpec(SharedPagePattern.RULED)
-        val grid = SharedPagePatternSpec(SharedPagePattern.GRID, SharedPagePatternSpacing.WIDE)
+    fun `an added page keeps its own template and paper through every change`() {
+        val ruled = SharedPageStyle(
+            SharedPagePatternSpec(SharedPagePattern.RULED),
+            SharedPagePaper(ReaderTexture.LINEN, ReaderPaperColor.SAGE, 140)
+        )
+        val grid = SharedPageStyle(SharedPagePatternSpec(SharedPagePattern.GRID, SharedPagePatternSpacing.WIDE))
         val inserted = SharedPdfReaderState(pageCount = 3, pageIndex = 0).reduce(
             SharedPdfReaderAction.InsertBlankPageAt(
-                displayIndex = 0, widthPx = 400f, heightPx = 600f, id = "n", pattern = ruled
+                displayIndex = 0, widthPx = 400f, heightPx = 600f, id = "n", style = ruled
             )
         )
-        assertEquals(ruled, inserted.blankPageInsertions.single().pattern)
+        assertEquals(ruled, inserted.blankPageInsertions.single().style)
+        assertEquals(ruled, inserted.copy(themeId = "dark").blankPageInsertions.single().style)
 
-        val changed = inserted.reduce(SharedPdfReaderAction.BlankPagePatternChanged(displayIndex = 1, pattern = grid))
-        assertEquals(grid, changed.blankPageInsertions.single().pattern)
-        assertEquals(inserted, inserted.reduce(SharedPdfReaderAction.BlankPagePatternChanged(0, grid)))
+        val changed = inserted.reduce(SharedPdfReaderAction.BlankPageStyleChanged(displayIndex = 1, style = grid))
+        assertEquals(grid, changed.blankPageInsertions.single().style)
+        assertEquals(inserted, inserted.reduce(SharedPdfReaderAction.BlankPageStyleChanged(0, grid)))
 
-        val decoded = SharedPdfReaderStateSerializer.decode(SharedPdfReaderStateSerializer.encode(changed))!!
-        assertEquals(grid, decoded.blankPageInsertions.single().pattern)
+        val decoded = SharedPdfReaderStateSerializer.decode(SharedPdfReaderStateSerializer.encode(inserted))!!
+        assertEquals(ruled, decoded.blankPageInsertions.single().style)
     }
 
     @Test
@@ -288,6 +294,6 @@ class SharedPdfVirtualPagesTest {
         val legacy = SharedPdfReaderStateSerializer.decode(
             """{"pageCount":2,"blankPageInsertions":[{"afterPdfIndex":0,"id":"old"}]}"""
         )!!
-        assertEquals(SharedPagePattern.BLANK, legacy.blankPageInsertions.single().pattern.pattern)
+        assertEquals(SharedPageStyle(), legacy.blankPageInsertions.single().style)
     }
 }

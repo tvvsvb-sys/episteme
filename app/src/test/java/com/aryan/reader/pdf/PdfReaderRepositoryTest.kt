@@ -14,6 +14,7 @@ import com.aryan.reader.pdf.data.PdfHighlightRepository
 import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.PdfTextBoxRepository
 import com.aryan.reader.pdf.data.VirtualPage
+import com.aryan.reader.shared.pdf.SharedPageStyle
 import com.aryan.reader.shared.pdf.SharedPdfTextAnnotationDefaults
 import io.mockk.every
 import io.mockk.mockk
@@ -409,7 +410,8 @@ class PdfReaderRepositoryTest {
         val pages = listOf(
             VirtualPage.PdfPage(0),
             VirtualPage.BlankPage(id = "blank-1", width = 612, height = 792, wasManuallyAdded = true),
-            VirtualPage.BlankPage(id = "blank-2", width = 612, height = 792, patternId = "ruled:wide"),
+            VirtualPage.BlankPage(id = "blank-2", width = 612, height = 792, patternId = "ruled:wide", paperId = "paper_linen/sage/150"),
+            VirtualPage.BlankPage(id = "blank-3", width = 612, height = 792, patternId = "from_2030:x", paperId = "new/new/1"),
             VirtualPage.PdfPage(3)
         )
 
@@ -418,6 +420,22 @@ class PdfReaderRepositoryTest {
         assertEquals(pages, repository.loadLayout("folder/book.pdf", totalPdfPages = 10))
         assertEquals(pages, repository.getLayoutOrNull("folder/book.pdf"))
         assertTrue(File(context.filesDir, "page_layouts/layout_folder_book.pdf.json").exists())
+    }
+
+    @Test
+    fun `PageLayoutRepository loads layouts saved before templates and papers existed`() = runTest {
+        val context = contextWithFilesDir(tempRoot("layout-old"))
+        val repository = PageLayoutRepository(context)
+        repository.getLayoutFile("old.pdf").writeText(
+            """[{"type":"pdf","index":0},{"type":"blank","id":"b","w":600,"h":800,"manual":true},{"type":"pdf","index":1}]"""
+        )
+
+        val pages = repository.loadLayout("old.pdf", totalPdfPages = 2)
+
+        assertEquals(listOf(VirtualPage.PdfPage(0), VirtualPage.BlankPage("b", 600, 800, true), VirtualPage.PdfPage(1)), pages)
+        assertEquals(SharedPageStyle(), (pages[1] as VirtualPage.BlankPage).style)
+        repository.saveLayout("old.pdf", pages)
+        assertFalse(repository.getLayoutFile("old.pdf").readText().contains("paper"))
     }
 
     @Test

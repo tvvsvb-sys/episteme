@@ -48,7 +48,7 @@ class ReaderPaperModelsTest {
 
     @Test
     fun `saved custom papers survive sanitizing and pick the tile for their page`() {
-        val saved = readerPaperTheme(ReaderTexture.LINEN, ReaderPaperColor.SAGE, isCustom = true)
+        val saved = readerPaperTheme(ReaderTexture.LINEN, ReaderPaperColor.SAGE).copy(isCustom = true)
         assertEquals(listOf(saved), listOf(saved, saved).sanitizeCustomReaderThemes())
         val darkened = saved.copy(backgroundColor = Color.Black, textColor = Color.White, isDark = true)
         assertEquals("paper_linen_dark", listOf(darkened).sanitizeCustomReaderThemes().single().textureId)

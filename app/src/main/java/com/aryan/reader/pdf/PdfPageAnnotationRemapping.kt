@@ -3,7 +3,7 @@ package com.aryan.reader.pdf
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.VirtualPage
-import com.aryan.reader.shared.pdf.SharedPagePatternSpec
+import com.aryan.reader.shared.pdf.SharedPageStyle
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,12 +27,12 @@ internal fun shouldAutoPrunePdfBlankPage(
         !hasBookmark
 }
 
-internal fun withPdfBlankPagePattern(
+internal fun withPdfBlankPageStyle(
     layout: List<VirtualPage>,
     pageIndex: Int,
-    pattern: SharedPagePatternSpec,
+    style: SharedPageStyle,
 ): List<VirtualPage> = layout.mapIndexed { index, page ->
-    if (index == pageIndex && page is VirtualPage.BlankPage) page.copy(patternId = pattern.toStorageId()) else page
+    if (index == pageIndex && page is VirtualPage.BlankPage) page.withStyle(style) else page
 }
 
 internal fun remapPdfAnnotationsForLayoutChange(

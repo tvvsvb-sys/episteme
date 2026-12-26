@@ -1,8 +1,10 @@
 package com.aryan.reader.shared
 
 import androidx.compose.ui.graphics.Color
+import com.aryan.reader.shared.pdf.SharedPagePaper
 import com.aryan.reader.shared.pdf.SharedPagePattern
 import com.aryan.reader.shared.pdf.SharedPagePatternSpec
+import com.aryan.reader.shared.pdf.SharedPageStyle
 
 /**
  * Paper colours offered with every [ReaderPaperSurfaces] entry.
@@ -36,15 +38,13 @@ val ReaderPaperSurfaces: List<ReaderTexture> = ReaderTexture.entries.filter { it
 
 /**
  * A theme for any surface and colour. Blending is the existing texture path, so nothing else
- * needs to know about papers. Pass `isCustom = true` to keep a user's own combination with
- * their saved custom themes; the id is stable, so saving it twice does not add a second copy.
+ * needs to know about papers.
  */
 fun readerPaperTheme(
     surface: ReaderTexture,
     color: ReaderPaperColor,
     id: String = "paper_${surface.id.removePrefix("paper_")}_${color.id}",
     name: String = "${color.displayName} ${surface.displayName}",
-    isCustom: Boolean = false,
 ): ReaderTheme = ReaderTheme(
     id = id,
     name = name,
@@ -52,7 +52,6 @@ fun readerPaperTheme(
     textColor = color.text,
     isDark = color.isDark,
     textureId = readerTextureIdForPage(surface.id, color.isDark),
-    isCustom = isCustom,
 )
 
 /** One-tap paper. [pattern] is the layout for new blank pages; it is never drawn over book pages. */
@@ -76,6 +75,8 @@ enum class ReaderPaperPreset(
     SLATE_BOARD("slate_board", "Slate Board", ReaderTexture.LINEN, ReaderPaperColor.SLATE, patternOf(SharedPagePattern.DOTTED)),
     NIGHT_STUDY("night_study", "Night Study", ReaderTexture.MATTE, ReaderPaperColor.NEAR_BLACK, patternOf(SharedPagePattern.RULED));
 
+    val paper: SharedPagePaper get() = SharedPagePaper(surface, color)
+    val style: SharedPageStyle get() = SharedPageStyle(pattern, paper)
     val theme: ReaderTheme get() = readerPaperTheme(surface, color, id = "${id}_paper", name = displayName)
 
     companion object {

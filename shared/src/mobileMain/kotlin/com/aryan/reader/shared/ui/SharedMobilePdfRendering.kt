@@ -3321,10 +3321,12 @@ internal fun SharedMobilePdfBlankPageSurface(
     isRichTextEditingEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val isDarkPaper = sharedMobilePdfPageBackground(activeTheme).luminance() < 0.5f
+    val paper = insertion.style.paper
+    val pageTheme = paper?.theme ?: activeTheme
+    val isDarkPaper = sharedMobilePdfPageBackground(pageTheme).luminance() < 0.5f
     var blankCanvasSize by remember(displayIndex) { mutableStateOf(IntSize.Zero) }
     Surface(
-        color = sharedMobilePdfPageBackground(activeTheme),
+        color = sharedMobilePdfPageBackground(pageTheme),
         shape = RoundedCornerShape(2.dp),
         shadowElevation = 4.dp,
         modifier = modifier
@@ -3332,7 +3334,7 @@ internal fun SharedMobilePdfBlankPageSurface(
             .clipToBounds()
             .onSizeChanged { blankCanvasSize = it }
     ) {
-        Box(Modifier.fillMaxSize().sharedPagePattern(insertion.pattern, isDarkPaper)) {
+        Box(Modifier.fillMaxSize().sharedPagePattern(insertion.style.template, isDarkPaper)) {
             if (
                 richTextController != null &&
                 blankCanvasSize.width > 0 &&
@@ -3346,7 +3348,7 @@ internal fun SharedMobilePdfBlankPageSurface(
                     pageWidth = blankCanvasSize.width.toFloat(),
                     pageHeight = blankCanvasSize.height.toFloat(),
                     isTextEditingEnabled = false,
-                    isDarkMode = activeTheme.isDark,
+                    isDarkMode = pageTheme.isDark,
                     tapHandlingEnabled = false
                 )
             }
@@ -3355,7 +3357,7 @@ internal fun SharedMobilePdfBlankPageSurface(
                     pageIndex = displayIndex,
                     pageCount = displayPageCount,
                     modifier = Modifier.fillMaxSize(),
-                    isDarkPage = sharedMobilePdfPageTextColor(activeTheme).luminance() < 0.5f
+                    isDarkPage = sharedMobilePdfPageTextColor(pageTheme).luminance() < 0.5f
                 )
             }
         }
