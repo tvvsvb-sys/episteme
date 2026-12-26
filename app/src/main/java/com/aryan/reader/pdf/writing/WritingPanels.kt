@@ -102,10 +102,36 @@ internal fun WritingPanels(
             state.panel = null
             actions.pickTool(it)
         }
+        if (space.isSmall && model.extras != null) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WideButton(stringResource(R.string.writing_ruler), Modifier.weight(1f)) {
+                    if (model.extras.isRulerShown) state.panel = WritingPanel.RULER else {
+                        state.panel = null
+                        actions.showRuler(true)
+                    }
+                }
+                WideButton(stringResource(R.string.writing_tape), Modifier.weight(1f)) {
+                    state.panel = null
+                    actions.takeTape()
+                }
+            }
+        }
     }
     val settings = stringResource(R.string.writing_settings)
     PanelHost(state.panel == WritingPanel.SETTINGS, settings, 328, buttonOf(TrayItem.Settings), geometry, space) {
         WritingSettingsPanel(model.settings, actions::changeSettings)
+    }
+    val extras = model.extras ?: return
+    val ruler = stringResource(R.string.writing_ruler)
+    PanelHost(state.panel == WritingPanel.RULER, ruler, 328, buttonOf(TrayItem.Ruler), geometry, space) {
+        RulerPanel(extras.rulerAngle, actions::turnRuler) {
+            state.panel = null
+            actions.showRuler(false)
+        }
+    }
+    val tape = stringResource(R.string.writing_tape)
+    PanelHost(state.panel == WritingPanel.TAPE, tape, 328, buttonOf(TrayItem.Tape), geometry, space) {
+        TapePanel(extras.tape, actions::changeTape)
     }
 }
 
@@ -172,7 +198,7 @@ private fun Modifier.panelPlacement(
 }
 
 @Composable
-private fun PanelHeading(text: String, modifier: Modifier = Modifier) {
+internal fun PanelHeading(text: String, modifier: Modifier = Modifier) {
     WritingText(text, modifier.padding(bottom = 10.dp).semantics { heading() }, EpistemeDesign.type.heading)
 }
 
@@ -194,7 +220,7 @@ private fun ToolOptions(tool: InkType, model: WritingTrayModel, actions: Writing
         }
     }
     if (tool == InkType.ERASER) return
-    ColorGrid(tool, look.color) { actions.changeLook(tool, look.copy(color = it.withInkOpacity(tool, look.color.inkOpacity(tool)))) }
+    ColorGrid(tool.colorChoices(), look.color) { actions.changeLook(tool, look.copy(color = it.withInkOpacity(tool, look.color.inkOpacity(tool)))) }
     if (tool.isHighlighter) {
         SwitchRow(R.string.writing_straight_lines, model.keepsHighlighterStraight, actions::changeStraightHighlighter)
     }
@@ -223,8 +249,7 @@ private fun ThicknessSlider(tool: InkType, look: ToolLook, onChange: (Float) -> 
 private const val SWATCHES_PER_ROW = 6
 
 @Composable
-private fun ColorGrid(tool: InkType, current: Color, onPick: (Color) -> Unit) {
-    val choices = tool.colorChoices()
+internal fun ColorGrid(choices: List<WritingColor>, current: Color, onPick: (Color) -> Unit) {
     val selected = current.copy(alpha = 1f)
     var isPicking by remember { mutableStateOf(false) }
     Column(Modifier.padding(vertical = 4.dp)) {
@@ -286,7 +311,7 @@ private fun AllPens(model: WritingTrayModel, columns: Int, onPick: (InkType) -> 
         writingPens.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { pen ->
-                    ShelfPen(pen, model.looks.getValue(pen), pen == model.tool, Modifier.weight(1f)) { onPick(pen) }
+                    ShelfPen(pen, model.looks.getValue(pen), pen == model.tool && !model.isTapeInHand, Modifier.weight(1f)) { onPick(pen) }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }

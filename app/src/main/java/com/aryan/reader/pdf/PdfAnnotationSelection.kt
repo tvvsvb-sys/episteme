@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.shared.pdf.PdfPageBounds
 import com.aryan.reader.shared.pdf.PdfPagePoint
+import com.aryan.reader.shared.pdf.SharedPdfTape
 import com.aryan.reader.shared.pdf.movedPdfPointsBy
 import com.aryan.reader.shared.pdf.pdfAngleAroundCenterDegrees
 import com.aryan.reader.shared.pdf.pdfCappedNonUniformScale
@@ -103,8 +104,8 @@ fun PdfAnnotation.scaledSelectionAround(pivotX: Float, pivotY: Float, scale: Flo
             .scaledPdfPointsAround(pivotX, pivotY, scale, scale)
             .map { it.toAndroid() },
         strokeWidth = (strokeWidth * scale).coerceIn(
-            pdfSelectionStrokeWidthRangeFor(inkType).start,
-            pdfSelectionStrokeWidthRangeFor(inkType).endInclusive,
+            selectionStrokeWidthRange.start,
+            selectionStrokeWidthRange.endInclusive,
         ),
     )
 }
@@ -127,8 +128,8 @@ fun PdfAnnotation.scaledSelectionAroundXY(
             .scaledPdfPointsAround(pivotX, pivotY, scaleX, scaleY)
             .map { it.toAndroid() },
         strokeWidth = (strokeWidth * widthFactor).coerceIn(
-            pdfSelectionStrokeWidthRangeFor(inkType).start,
-            pdfSelectionStrokeWidthRangeFor(inkType).endInclusive,
+            selectionStrokeWidthRange.start,
+            selectionStrokeWidthRange.endInclusive,
         ),
     )
 }
@@ -213,13 +214,12 @@ fun applyPdfSelectionTransform(
     }
 }
 
-private fun pdfSelectionStrokeWidthRangeFor(inkType: InkType): ClosedFloatingPointRange<Float> {
-    return when (inkType) {
+internal val PdfAnnotation.selectionStrokeWidthRange: ClosedFloatingPointRange<Float>
+    get() = if (isTape) SharedPdfTape.thicknessRange else when (inkType) {
         InkType.HIGHLIGHTER, InkType.HIGHLIGHTER_ROUND -> 0.01f..0.06f
         InkType.ERASER -> 0.002f..0.10f
         else -> 0.001f..0.015f
     }
-}
 
 /**
  * Topmost (last-drawn) annotation hit by a tap in normalized coords.

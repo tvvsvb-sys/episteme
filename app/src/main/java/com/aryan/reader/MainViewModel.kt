@@ -3184,7 +3184,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
         textBoxes: List<PdfTextBox>? = null,
         highlights: List<PdfUserHighlight>? = null,
         customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap(),
-        bookId: String
+        bookId: String,
+        coveringTapeIds: Set<String> = emptySet()
     ) {
         viewModelScope.launch {
             _internalState.update {
@@ -3203,7 +3204,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
                         richTextPageLayouts = richTextPageLayouts,
                         textBoxes = textBoxes,
                         highlights = highlights,
-                        customHighlightColors = customHighlightColors
+                        customHighlightColors = customHighlightColors,
+                        coveringTapeIds = coveringTapeIds
                     )
                     showBanner(appContext.getString(R.string.banner_pdf_saved))
                 } else {
@@ -3408,7 +3410,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
         customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap(),
         includeAnnotations: Boolean,
         filename: String,
-        bookId: String? = null
+        bookId: String? = null,
+        coveringTapeIds: Set<String> = emptySet()
     ) {
         withContext(Dispatchers.IO) {
             val resolvedBookId =
@@ -3429,7 +3432,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
                             richTextPageLayouts = richTextPageLayouts,
                             textBoxes = textBoxes,
                             highlights = highlights,
-                            customHighlightColors = customHighlightColors
+                            customHighlightColors = customHighlightColors,
+                            coveringTapeIds = coveringTapeIds
                         )
                     } else {
                         appContext.contentResolver.openInputStream(sourceUri)?.use { input ->

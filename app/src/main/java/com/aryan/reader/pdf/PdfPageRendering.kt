@@ -897,11 +897,15 @@ internal fun PdfAnnotationLayer(
     val livePenStroke = remember { SharedPdfLivePenStroke(PdfPointReader) }
     val staticRenderData = remember(staticAnnotations, actualBitmapWidthPx, actualBitmapHeightPx) {
         val startTime = System.nanoTime()
-        val data = renderCache.renderDataFor(staticAnnotations, actualBitmapWidthPx, actualBitmapHeightPx)
+        val data = renderCache.renderDataFor(
+            staticAnnotations.filterNot { it.isTape }, actualBitmapWidthPx, actualBitmapHeightPx
+        )
         val duration = (System.nanoTime() - startTime) / 1_000_000f
         Timber.tag("PdfPerf").d("ANNOT_LAYER: Processed ${staticAnnotations.size} static annots in ${duration}ms")
         data
     }
+
+    val tapes = remember(staticAnnotations) { staticAnnotations.filter { it.isTape } }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val drawStart = System.nanoTime()
@@ -993,6 +997,9 @@ internal fun PdfAnnotationLayer(
                     drawData(activeRenderData)
                 }
             }
+
+            // Tape hides what is written, whenever it was written.
+            drawPdfTapes(tapes, pageIndex, drawingState?.tapes, actualBitmapWidthPx.toFloat(), actualBitmapHeightPx.toFloat())
         }
         val drawDuration = (System.nanoTime() - drawStart) / 1_000_000f
         if (drawDuration > 2f) {

@@ -64,13 +64,21 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     onTransformStart: (pageIndex: Int) -> Unit,
     onTransformUpdate: (pageIndex: Int, transform: PdfSelectionTransform) -> Unit,
     onTransformEnd: (commit: Boolean) -> Unit,
+    onDown: (at: PdfPoint) -> Unit = {},
 ) {
     awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
         val camera = cameraProvider()
         val downDoc = camera.toDoc(down.position)
-        val page = layoutInfo.pageAtDocY(downDoc.y) ?: return@awaitEachPdfInkDown
+        // The rotate handle floats above the box, which can be above the page itself.
+        val page = layoutInfo.firstOrNull { page ->
+            page.index == selection.pageIndex && !selection.isEmpty && hitsSelectionHandle(
+                page, camera, down.position, handleSlopPx,
+                annotationsProvider(page.index).filter { it.id in selection.selectedIds },
+            )
+        } ?: layoutInfo.pageAtDocY(downDoc.y) ?: return@awaitEachPdfInkDown
         val aspect = pageAspectProvider(page.index)
         val startNorm = docToNorm(page, downDoc)
+        onDown(startNorm)
         val pageAnnotations = annotationsProvider(page.index)
 
         // 1. Handles of the active selection win over everything.
@@ -173,8 +181,20 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     }
 }
 
+private fun hitsSelectionHandle(
+    page: PdfPageLayout,
+    camera: PdfSelectionCamera,
+    position: Offset,
+    handleSlopPx: Float,
+    selected: List<PdfAnnotation>,
+): Boolean {
+    val bounds = pdfSelectionUnionBounds(selected) ?: return false
+    val handles = pdfSelectionHandlePositions(bounds).mapValues { (_, norm) -> camera.toScreen(normToDoc(page, norm)) }
+    return findPdfSelectionHandleHit(handles, position, handleSlopPx) != null
+}
+
 /** A finger session ends for a second finger, or for the pen when the finger was the palm. */
-private fun PdfPenInputPolicy.endsSelectionSession(event: PointerEvent, downId: PointerId): Boolean {
+internal fun PdfPenInputPolicy.endsSelectionSession(event: PointerEvent, downId: PointerId): Boolean {
     if (isPenPressed(downId.value)) return false
     if (!ownsStroke(downId.value)) return true
     return event.changes.any { it.id != downId && it.pressed && !isTouchRejected(it.id.value) }

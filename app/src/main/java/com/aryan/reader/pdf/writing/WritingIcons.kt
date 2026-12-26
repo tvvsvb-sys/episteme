@@ -39,7 +39,15 @@ internal enum class WritingIcon(data: String, val width: Float = 2f) {
     ALL_PENS("m4 20 1-4.5L14.5 6l3.5 3.5L8.5 19zM12.5 8l3.5 3.5M18.5 14.5v6M15.5 17.5h6"),
     SETTINGS("M4 8h9M19 8h1M4 16h1M11 16h9M13.4 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0zM5.4 16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z"),
     GRIP("M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01", 3f),
-    FOLD("M6 9.5 12 15.5 18 9.5");
+    FOLD("M6 9.5 12 15.5 18 9.5"),
+    RULER("M3.5 15.5 15.5 3.5 20.5 8.5 8.5 20.5zM7 12l2 2M10 9l2.6 2.6M13 6l2 2"),
+    TAPE("M3 8.5h13.5l4.5 7H3zM7.5 8.5v7M12 8.5v7"),
+    TURN("M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"),
+    COPY("M9 9h10.5v10.5H9zM5.5 15H4.5V4.5H15v1"),
+    DUPLICATE("M9 9h10.5v10.5H9zM5.5 15H4.5V4.5H15v1M14.2 11.8v5M11.7 14.3h5"),
+    DELETE("M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10.2 11v5M13.8 11v5"),
+    COLOR("M12 3.5c3.5 4 6 6.8 6 10a6 6 0 0 1-12 0c0-3.2 2.5-6 6-10z"),
+    THICKNESS("M4 6.5h16M4 12h16M4 18h16", 2.4f);
 
     val path: Path = PathParser().parsePathString(data).toPath()
 }

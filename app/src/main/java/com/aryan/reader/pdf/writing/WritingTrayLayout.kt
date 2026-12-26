@@ -67,6 +67,10 @@ internal sealed interface TrayItem {
     data class Tool(val type: InkType) : TrayItem
     data object AllPens : TrayItem
 
+    /** Lies over the page beside any tool, so it is on or off rather than picked. */
+    data object Ruler : TrayItem
+    data object Tape : TrayItem
+
     /** One slot for the whole strip; it scrolls when there are more than fit. */
     data object Favourites : TrayItem
     data object Settings : TrayItem
@@ -145,6 +149,16 @@ internal fun trayTools(
     return trayOrder.filter { it in shown }
 }
 
+/**
+ * The ruler and the tape after the tools. A phone has no room for both: they are in the panel with
+ * all pens, and tape takes the place of the changing pen while it is in hand.
+ */
+internal fun trayExtras(isSmall: Boolean, isTapeInHand: Boolean): List<TrayItem> = when {
+    !isSmall -> listOf(TrayItem.Ruler, TrayItem.Tape)
+    isTapeInHand -> listOf(TrayItem.Tape)
+    else -> emptyList()
+}
+
 internal fun trayEdgeFor(wanted: TrayEdge, space: TraySpace): TrayEdge =
     if (wanted.isSide && !space.hasRoomForSides) TrayEdge.BOTTOM else wanted
 
@@ -167,13 +181,16 @@ internal fun trayGeometry(
     edge: TrayEdge,
     tools: List<InkType>,
     favouriteCount: Int,
+    extras: List<TrayItem> = emptyList(),
 ): TrayGeometry {
     val actual = trayEdgeFor(edge, space)
+    val items = tools.map { TrayItem.Tool(it) } + extras
     val content = when {
-        actual.isSide -> sideContent(space, tools, favouriteCount)
-        space.isSmall -> smallContent(space, tools, favouriteCount)
-        space.usesTwoRows -> twoRowContent(space, tools, favouriteCount)
-        else -> oneRowContent(tools, favouriteCount)
+        actual.isSide -> sideContent(space, items, favouriteCount)
+        space.isSmall -> smallContent(space, items, favouriteCount)
+        space.usesTwoRows -> twoRowContent(space, items, favouriteCount)
+        else -> oneRowContent(items, favouriteCount).takeIf { it.size.width <= space.width - 2 * EDGE_GAP }
+            ?: twoRowContent(space, items, favouriteCount)
     }
     val size = content.size
     val left = when (actual) {
@@ -230,14 +247,14 @@ private fun RowBuilder.addFavourites(count: Int, max: Int) {
     if (count > 0) add(TrayItem.Favourites, favouritesWidth(count, max))
 }
 
-private fun oneRowContent(tools: List<InkType>, favouriteCount: Int): TrayContent {
+private fun oneRowContent(tools: List<TrayItem>, favouriteCount: Int): TrayContent {
     val slots = mutableMapOf<TrayItem, Rect>()
     val dividers = mutableListOf<Rect>()
     val row = RowBuilder(EDGE_GAP, 0f, ROW, slots, dividers)
     row.add(TrayItem.Undo)
     row.add(TrayItem.Redo)
     row.divider()
-    tools.forEach { row.add(TrayItem.Tool(it), itemHeight = ROW) }
+    tools.forEach { row.add(it, itemHeight = ROW) }
     row.divider()
     row.add(TrayItem.AllPens)
     row.addFavourites(favouriteCount, max = 3)
@@ -248,13 +265,13 @@ private fun oneRowContent(tools: List<InkType>, favouriteCount: Int): TrayConten
     return TrayContent(Size(row.end + EDGE_GAP, ROW), slots, dividers)
 }
 
-private fun twoRowContent(space: TraySpace, tools: List<InkType>, favouriteCount: Int): TrayContent {
+private fun twoRowContent(space: TraySpace, tools: List<TrayItem>, favouriteCount: Int): TrayContent {
     val slots = mutableMapOf<TrayItem, Rect>()
     val dividers = mutableListOf<Rect>()
     val width = min(space.width - 12f, 600f)
     val toolsWidth = tools.size * BUTTON
     val top = RowBuilder((width - toolsWidth) / 2f, 0f, ROW, slots, dividers)
-    tools.forEach { top.add(TrayItem.Tool(it), itemHeight = ROW) }
+    tools.forEach { top.add(it, itemHeight = ROW) }
 
     val fixed = 6 * BUTTON + 2 * (16f + DIVIDER) + 2 * EDGE_GAP
     val max = ((width - fixed) / BUTTON - PEEK).toInt().coerceIn(1, WIDE_FAVOURITES)
@@ -273,13 +290,13 @@ private fun twoRowContent(space: TraySpace, tools: List<InkType>, favouriteCount
 }
 
 /** Phones: no fold button, because a tap on the handle folds the tray too. */
-private fun smallContent(space: TraySpace, tools: List<InkType>, favouriteCount: Int): TrayContent {
+private fun smallContent(space: TraySpace, tools: List<TrayItem>, favouriteCount: Int): TrayContent {
     val slots = mutableMapOf<TrayItem, Rect>()
     val width = min(space.width - 12f, 420f)
     val inner = width - 12f
     val toolWidth = inner / tools.size
     val top = RowBuilder(6f, 0f, SMALL_TOOL_ROW, slots, mutableListOf())
-    tools.forEach { top.add(TrayItem.Tool(it), toolWidth, SMALL_TOOL_ROW) }
+    tools.forEach { top.add(it, toolWidth, SMALL_TOOL_ROW) }
 
     val buttons = 5
     val button = min(BUTTON, inner / (buttons + 2))
@@ -302,7 +319,7 @@ private fun smallContent(space: TraySpace, tools: List<InkType>, favouriteCount:
 }
 
 /** Side trays are two columns wide. */
-private fun sideContent(space: TraySpace, tools: List<InkType>, favouriteCount: Int): TrayContent {
+private fun sideContent(space: TraySpace, tools: List<TrayItem>, favouriteCount: Int): TrayContent {
     val slots = mutableMapOf<TrayItem, Rect>()
     val dividers = mutableListOf<Rect>()
     var y = 6f
@@ -324,7 +341,7 @@ private fun sideContent(space: TraySpace, tools: List<InkType>, favouriteCount: 
     add(TrayItem.Undo)
     add(TrayItem.Redo)
     divider()
-    tools.forEach { add(TrayItem.Tool(it)) }
+    tools.forEach { add(it) }
     add(TrayItem.AllPens)
     endRow()
     if (favouriteCount > 0) {

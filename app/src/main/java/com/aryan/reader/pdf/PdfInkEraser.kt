@@ -4,7 +4,6 @@ import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.shared.pdf.PdfPageBounds
 import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfEraserSweep
-import com.aryan.reader.shared.pdf.SharedPdfTape
 import com.aryan.reader.shared.pdf.pdfInkPointsBounds
 import com.aryan.reader.shared.pdf.sharedPdfEraserReach
 import com.aryan.reader.shared.pdf.sharedPdfInkPiecesOutside
@@ -59,7 +58,7 @@ internal data class PdfErasure(
  * Takes and returns the reader's annotations by page. An untouched page keeps its list, and every
  * untouched stroke stays the same object, so nothing else is redrawn.
  */
-internal class PdfInkEraser {
+internal class PdfInkEraser(private val isPeeledTape: (id: String) -> Boolean = { false }) {
     private var lastPageIndex = -1
     private var lastPoint: PdfPoint? = null
     private val removed = HashMap<Int, MutableList<PdfAnnotation>>()
@@ -69,8 +68,12 @@ internal class PdfInkEraser {
 
     val hasErased: Boolean get() = removed.isNotEmpty()
 
+    // One gesture takes off tape or rubs out ink: what the tape hid must not go unseen.
+    private var takesTape = false
+
     fun start() {
         lastPoint = null
+        takesTape = false
         removed.clear()
         order.clear()
         pieceIds.clear()
@@ -93,9 +96,11 @@ internal class PdfInkEraser {
         val page = annotations[pageIndex] ?: return annotations
         val sweep = SharedPdfEraserSweep(from?.toShared(), point.toShared(), radius, pageAspectRatio)
 
+        if (!takesTape && removed.isEmpty() && page.any { it.isTape && piecesOutside(it, sweep, mode) != null }) takesTape = true
+
         var result: MutableList<PdfAnnotation>? = null
         page.forEachIndexed { index, annotation ->
-            val pieces = piecesOutside(annotation, sweep, mode)
+            val pieces = if (annotation.isTape == takesTape) piecesOutside(annotation, sweep, mode) else null
             if (pieces == null) {
                 result?.add(annotation)
                 return@forEachIndexed
@@ -131,6 +136,7 @@ internal class PdfInkEraser {
     ): List<PdfAnnotation>? {
         val tool = annotation.inkType.toSharedPdfInkTool()
         if (annotation.points.isEmpty() || !mode.erases(tool)) return null
+        if (annotation.isTape && isPeeledTape(annotation.id)) return null
         val box = bounds.getOrPut(annotation) {
             pdfInkPointsBounds(annotation.points.map { it.toShared() }) ?: return null
         }
@@ -138,7 +144,7 @@ internal class PdfInkEraser {
         if (!sweep.mayTouch(box, annotation.strokeWidth * 2f)) return null
         // Tape hides an answer as one strip; half of it would be a plain pen stroke.
         val inParts = mode != SharedPdfEraserMode.STROKE && annotation.type == AnnotationType.INK &&
-            !SharedPdfTape.isTape(annotation.id)
+            !annotation.isTape
         val reach = if (inParts) sharedPdfEraserReach(tool, annotation.strokeWidth) else annotation.strokeWidth / 2f
         val hits = sweep.hits(annotation.points, PdfPointReader, reach)
         if (hits.isEmpty()) return null

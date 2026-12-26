@@ -41,12 +41,16 @@ data class SharedPdfHighlightCommentExport(
 )
 
 object SharedPdfAnnotationExportMapper {
+    /** Tape is left out, as nobody could peel it in a PDF, unless its id is in [coveringTapeIds]. */
     fun build(
         annotations: List<SharedPdfAnnotation>,
+        coveringTapeIds: Set<String> = emptySet(),
         resolveHighlightBounds: (SharedPdfAnnotation) -> List<PdfPageBounds> = { emptyList() }
     ): SharedPdfAnnotationExportPayload {
         return SharedPdfAnnotationExportPayload(
-            inkAnnotations = annotations.mapNotNull { it.toInkExportOrNull() },
+            inkAnnotations = annotations
+                .filter { !SharedPdfTape.isTape(it.id) || it.id in coveringTapeIds }
+                .mapNotNull { it.toInkExportOrNull() },
             highlightAnnotations = annotations.mapNotNull { it.toHighlightExportOrNull(resolveHighlightBounds) }
         )
     }

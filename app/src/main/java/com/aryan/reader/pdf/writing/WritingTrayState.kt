@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.aryan.reader.pdf.InkType
+import com.aryan.reader.pdf.PdfTapeLook
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
@@ -45,7 +46,11 @@ internal data class WritingTrayModel(
     val keepsHighlighterStraight: Boolean = false,
     val settings: WritingSettings = WritingSettings(),
     val hiddenTools: Set<InkType> = emptySet(),
+    /** Ruler and tape; null leaves them out of the tray. */
+    val extras: WritingExtras? = null,
 ) {
+    val isTapeInHand: Boolean get() = extras?.isTapeInHand == true
+
     val look: ToolLook get() = looks.getValue(tool)
 }
 
@@ -56,6 +61,15 @@ internal data class WritingSettings(
     val volume: Float = 1f,
     val fingersWrite: Boolean = false,
     val pressure: SharedPdfPressureSensitivity = SharedPdfPressureSensitivity.NORMAL,
+)
+
+@Immutable
+internal data class WritingExtras(
+    val isRulerShown: Boolean,
+    /** Clockwise from level, -90..90. */
+    val rulerAngle: Float,
+    val isTapeInHand: Boolean,
+    val tape: PdfTapeLook,
 )
 
 internal interface WritingTrayActions {
@@ -72,9 +86,15 @@ internal interface WritingTrayActions {
     fun moveTo(edge: TrayEdge)
     fun fold(isFolded: Boolean)
     fun changeSettings(settings: WritingSettings)
+    fun showRuler(isShown: Boolean) = Unit
+    fun turnRuler(degrees: Float) = Unit
+
+    /** Tape stays in hand until a tool is picked. */
+    fun takeTape() = Unit
+    fun changeTape(look: PdfTapeLook) = Unit
 }
 
-internal enum class WritingPanel { TOOL, ALL_PENS, SETTINGS }
+internal enum class WritingPanel { TOOL, ALL_PENS, SETTINGS, RULER, TAPE }
 
 /**
  * What the tray remembers by itself: the open panel, and how it keeps out of the way of writing.

@@ -94,7 +94,9 @@ internal object PdfiumAnnotationExporter {
         richTextPageLayouts: List<PageTextLayout>? = null,
         textBoxes: List<PdfTextBox>? = null,
         highlights: List<PdfUserHighlight>? = null,
-        customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap()
+        customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap(),
+        /** Tape that still covers an answer and shall do so in the exported file. By default none does. */
+        coveringTapeIds: Set<String> = emptySet(),
     ) {
         withContext(Dispatchers.IO) {
             if (!supportsOriginalPageOrder(virtualPages)) {
@@ -152,7 +154,8 @@ internal object PdfiumAnnotationExporter {
                     customHighlightColors = customHighlightColors,
                     richTextPageLayouts = emptyList(),
                     rasterOverlays = rasterOverlays,
-                    pageSizes = pageSizes
+                    pageSizes = pageSizes,
+                    coveringTapeIds = coveringTapeIds
                 )
 
                 if (!payload.hasAnnotations()) {
@@ -258,7 +261,8 @@ internal object PdfiumAnnotationExporter {
         richTextPageLayouts: List<PageTextLayout> = emptyList(),
         fontPathResolver: (String?) -> String? = { it },
         rasterOverlays: List<PdfiumRasterOverlay> = emptyList(),
-        pageSizes: List<PdfiumPageSize> = emptyList()
+        pageSizes: List<PdfiumPageSize> = emptyList(),
+        coveringTapeIds: Set<String> = emptySet()
     ): PdfiumAnnotationExportPayload {
         val exportPayload = SharedPdfAnnotationExportMapper.build(
             sharedExportAnnotations(
@@ -266,7 +270,8 @@ internal object PdfiumAnnotationExporter {
                 highlights = highlights,
                 customHighlightColors = customHighlightColors,
                 pageSizes = pageSizes
-            )
+            ),
+            coveringTapeIds = coveringTapeIds
         )
         val inkItems = exportPayload.inkAnnotations
         val inkPointsForExport = inkItems.map { annotation ->

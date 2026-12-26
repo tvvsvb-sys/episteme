@@ -2990,6 +2990,26 @@
     <string name="writing_color_light_orange">light orange</string>
     <string name="writing_color_lilac">lilac</string>
     <!-- Writing settings panel. -->
+    <string name="writing_ruler">Ruler</string>
+    <string name="writing_ruler_hint">Move it with one finger, turn it with two or by its round handle. The pen follows its edge.</string>
+    <string name="writing_ruler_angle">Angle</string>
+    <string name="writing_ruler_put_away">Put the ruler away</string>
+    <string name="writing_ruler_turn_left">Turn left</string>
+    <string name="writing_ruler_turn_right">Turn right</string>
+    <string name="writing_ruler_description">Ruler at %1$d degrees</string>
+    <string name="writing_tape">Tape</string>
+    <string name="writing_tape_hint">Drag over an answer to hide it. Tap the tape to peel it away, and again to cover.</string>
+    <string name="writing_tape_height">Height</string>
+    <string name="writing_tape_covered">Tape over an answer. Peel it away</string>
+    <string name="writing_tape_peeled">Answer shown. Cover it with tape again</string>
+    <string name="writing_export_tape">Keep answers covered with tape</string>
+    <string name="writing_selection">Selected writing</string>
+    <string name="writing_selection_color">Color</string>
+    <string name="writing_selection_copy">Copy</string>
+    <string name="writing_selection_copied">Copied. Tap any page with the lasso to paste.</string>
+    <string name="writing_selection_duplicate">Duplicate</string>
+    <string name="writing_selection_delete">Delete</string>
+    <string name="writing_selection_paste">Paste here</string>
     <string name="writing_settings">Writing settings</string>
     <string name="writing_settings_heading">Writing</string>
     <string name="writing_sounds">Writing sounds</string>

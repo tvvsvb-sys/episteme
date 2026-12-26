@@ -101,11 +101,14 @@ internal fun WritingTray(
             val guest = trayGuest(space.isSmall, model.tool, state.guest)
             SideEffect { state.guest = guest }
             val tools = trayTools(space.isSmall, model.tool, guest, model.hiddenTools)
-            val geometry = remember(space, model.edge, tools, model.favourites.size) {
-                trayGeometry(space, model.edge, tools, model.favourites.size)
+            val extras = if (model.extras == null) emptyList() else trayExtras(space.isSmall, model.isTapeInHand)
+            // On a phone the tape takes the guest's place.
+            val pens = if (space.isSmall && model.isTapeInHand) tools - guest else tools
+            val geometry = remember(space, model.edge, pens, extras, model.favourites.size) {
+                trayGeometry(space, model.edge, pens, model.favourites.size, extras)
             }
             val glide = rememberTrayGlide(geometry, space)
-            SideEffect { glide.lead = TrayItem.Tool(model.tool) }
+            SideEffect { glide.lead = if (model.isTapeInHand) TrayItem.Tape else TrayItem.Tool(model.tool) }
             val shyness = rememberShyness(state)
             val fold = rememberFold(model.isFolded)
             TrackOccupiedArea(state, geometry, space, model.isFolded)
@@ -319,11 +322,29 @@ private fun TrayItemContent(
             actions.redo()
         }
         is TrayItem.Tool -> TrayTool(item.type, model, glide, takesTouch) {
-            if (item.type != model.tool) {
+            if (item.type != model.tool || model.isTapeInHand) {
                 state.panel = null
                 actions.pickTool(item.type)
             } else if (item.type.hasOptions) {
                 state.toggle(WritingPanel.TOOL)
+            }
+        }
+        TrayItem.Ruler -> TrayButton(
+            WritingIcon.RULER, R.string.writing_ruler, takesTouch,
+            isOpen = model.extras?.isRulerShown == true,
+            turn = { glide.now().pose.turn },
+        ) {
+            if (model.extras?.isRulerShown == true) state.toggle(WritingPanel.RULER) else {
+                state.panel = null
+                actions.showRuler(true)
+            }
+        }
+        TrayItem.Tape -> TrayButton(
+            WritingIcon.TAPE, R.string.writing_tape, takesTouch, isOpen = model.isTapeInHand, turn = { glide.now().pose.turn },
+        ) {
+            if (model.isTapeInHand) state.toggle(WritingPanel.TAPE) else {
+                state.panel = null
+                actions.takeTape()
             }
         }
         TrayItem.AllPens -> TrayButton(
@@ -387,8 +408,9 @@ private fun TrayButton(
 private fun TrayTool(tool: InkType, model: WritingTrayModel, glide: TrayGlide, takesTouch: Boolean, onClick: () -> Unit) {
     val colors = EpistemeDesign.colors
     val description = stringResource(tool.label)
+    val isInHand = tool == model.tool && !model.isTapeInHand
     val rise = animateFloatAsState(
-        if (tool == model.tool) 1f else 0f, EpistemeDesign.motion.spring(EpistemeMotion.PenRise), label = "rise",
+        if (isInHand) 1f else 0f, EpistemeDesign.motion.spring(EpistemeMotion.PenRise), label = "rise",
     )
     val look = model.looks.getValue(tool)
     val art = PenArtColors(look.color.copy(alpha = 1f), bandLineWidth(tool, look), colors)
@@ -397,7 +419,7 @@ private fun TrayTool(tool: InkType, model: WritingTrayModel, glide: TrayGlide, t
             .fillMaxSize()
             .semantics {
                 contentDescription = description
-                selected = tool == model.tool
+                selected = isInHand
             }
             .then(if (takesTouch) Modifier.softClick(14.dp, onClick = onClick) else Modifier),
     ) {

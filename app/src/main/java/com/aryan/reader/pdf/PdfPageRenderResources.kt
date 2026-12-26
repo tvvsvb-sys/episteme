@@ -646,8 +646,11 @@ class PdfDrawingState {
         )
     }
 
+    /** Which tapes are peeled away, and the strip being laid. */
+    internal val tapes = PdfTapeState()
+
     /** The eraser gesture in flight; one at a time, like the stroke. */
-    internal val eraser = PdfInkEraser()
+    internal val eraser = PdfInkEraser(tapes::isPeeled)
 
     /** Set while the pen rests on, or resizes, the shape its stroke became. */
     internal var heldShape: PdfHeldShape? by mutableStateOf(null)
