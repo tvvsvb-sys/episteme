@@ -16,6 +16,8 @@ typealias SearchHighlightMode = com.aryan.reader.shared.SearchHighlightMode
 internal sealed interface HistoryAction {
     data class Add(val pageIndex: Int, val annotation: PdfAnnotation) : HistoryAction
     data class Remove(val items: Map<Int, List<PdfAnnotation>>) : HistoryAction
+    /** One eraser gesture: strokes that went and the pieces left of them. */
+    data class Erase(val erasure: PdfErasure) : HistoryAction
     /** Paste / duplicate of several strokes in one undoable step. */
     data class AddMany(val pageIndex: Int, val annotations: List<PdfAnnotation>) : HistoryAction
     /** Geometry edit (move / scale / rotate) of existing strokes, restored by id. */
