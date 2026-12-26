@@ -238,13 +238,6 @@ import com.aryan.reader.shared.pdf.sharedPdfMergeRectsIntoLines
 import com.aryan.reader.shared.reader.ReaderPageSpreadMode
 import com.aryan.reader.shared.reader.ReaderSettings
 import com.aryan.reader.shared.reader.sharedReaderViewportFlippedOrientation
-import com.aryan.reader.shared.generated.resources.Res
-import com.aryan.reader.shared.generated.resources.classy_fabric
-import com.aryan.reader.shared.generated.resources.ep_naturalwhite
-import com.aryan.reader.shared.generated.resources.grey_wash_wall
-import com.aryan.reader.shared.generated.resources.light_veneer
-import com.aryan.reader.shared.generated.resources.retina_wood
-import com.aryan.reader.shared.generated.resources.retro_intro
 import com.aryan.reader.shared.LocalEInkDisplay
 import com.aryan.reader.shared.LocalEInkImageColorFilter
 import kotlinx.coroutines.delay
@@ -253,7 +246,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.jetbrains.compose.resources.imageResource
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 
@@ -3329,6 +3321,7 @@ internal fun SharedMobilePdfBlankPageSurface(
     isRichTextEditingEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val isDarkPaper = sharedMobilePdfPageBackground(activeTheme).luminance() < 0.5f
     var blankCanvasSize by remember(displayIndex) { mutableStateOf(IntSize.Zero) }
     Surface(
         color = sharedMobilePdfPageBackground(activeTheme),
@@ -3339,7 +3332,7 @@ internal fun SharedMobilePdfBlankPageSurface(
             .clipToBounds()
             .onSizeChanged { blankCanvasSize = it }
     ) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().sharedPagePattern(insertion.pattern, isDarkPaper)) {
             if (
                 richTextController != null &&
                 blankCanvasSize.width > 0 &&
@@ -3370,18 +3363,8 @@ internal fun SharedMobilePdfBlankPageSurface(
 }
 
 @Composable
-internal fun sharedMobilePdfTextureBitmap(theme: ReaderTheme): ImageBitmap? {
-    val resource = when (theme.textureId) {
-        "asset:ep_naturalwhite.webp" -> Res.drawable.ep_naturalwhite
-        "asset:retina_wood.webp" -> Res.drawable.retina_wood
-        "asset:light-veneer.webp" -> Res.drawable.light_veneer
-        "asset:grey_wash_wall.webp" -> Res.drawable.grey_wash_wall
-        "asset:classy_fabric.webp" -> Res.drawable.classy_fabric
-        "asset:retro_intro.webp" -> Res.drawable.retro_intro
-        else -> null
-    }
-    return resource?.let { imageResource(it) }
-}
+internal fun sharedMobilePdfTextureBitmap(theme: ReaderTheme): ImageBitmap? =
+    sharedMobileEpubTextureBitmap(theme.textureId)
 
 @Composable
 internal fun SharedMobilePdfPagePlaceholder(
