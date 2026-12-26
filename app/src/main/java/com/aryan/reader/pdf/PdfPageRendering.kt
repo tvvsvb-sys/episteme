@@ -963,6 +963,12 @@ internal fun PdfAnnotationLayer(
             val activeTool = activeAnnotation?.inkType?.toSharedPdfInkTool()
             if (activeAnnotation == null || activeTool == null || activeAnnotation.pageIndex != pageIndex) {
                 livePenStroke.reset()
+            } else if (drawingState.heldShape != null) {
+                // A shape changes as a whole, unlike ink that only grows at its tip.
+                livePenStroke.reset()
+                PdfAnnotationRenderHelper.createRenderData(
+                    activeAnnotation, actualBitmapWidthPx, actualBitmapHeightPx
+                )?.let { drawData(it) }
             } else if (livePenStroke.sync(
                     tool = activeTool,
                     points = activeAnnotation.points,

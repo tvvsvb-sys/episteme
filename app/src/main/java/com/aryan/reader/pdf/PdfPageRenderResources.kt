@@ -27,6 +27,8 @@ import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 import com.aryan.reader.shared.pdf.SharedPdfInkSmoother
 import com.aryan.reader.shared.pdf.SharedPdfInkPointReader
 import com.aryan.reader.shared.pdf.PDF_INK_UNKNOWN
+import com.aryan.reader.shared.pdf.PDF_INK_UNKNOWN_ORIENTATION
+import com.aryan.reader.shared.pdf.SharedPdfPenHold
 import com.aryan.reader.shared.pdf.SharedPdfInkRenderer
 import com.aryan.reader.shared.pdf.buildPdfInkCubicSegments
 import com.aryan.reader.shared.pdf.canPoolPdfBitmap
@@ -618,6 +620,8 @@ class PdfDrawingState {
 
     fun onDrawStart(pageIndex: Int, point: PdfPoint, type: InkType, color: Color, width: Float) {
         isStrokeInProgress = true
+        heldShape = null
+        handDrawnStroke = null
         currentPoints.clear()
         smoothing = sharedPdfUsesPenGeometry(type.toSharedPdfInkTool(), strokeHasPressure = true) && point.pressure >= 0f
         smoother.reset()
@@ -633,8 +637,42 @@ class PdfDrawingState {
         )
     }
 
+    /** The eraser gesture in flight; one at a time, like the stroke. */
+    internal val eraser = PdfInkEraser()
+
+    /** Set while the pen rests on, or resizes, the shape its stroke became. */
+    internal var heldShape: PdfHeldShape? by mutableStateOf(null)
+        private set
+
+    /** The stroke as drawn by hand when the last finished one became a shape. */
+    internal var handDrawnStroke: PdfAnnotation? = null
+        private set
+
+    /** Replaces the stroke in flight by the shape it stands for; null when it is not one. */
+    internal fun snapToShape(hold: SharedPdfPenHold, pageAspectRatio: Float): PdfHeldShape? {
+        val annotation = currentAnnotation ?: return null
+        if (heldShape != null) return null
+        val shape = PdfHeldShape.of(annotation.copy(points = currentPoints.toList()), hold, pageAspectRatio) ?: return null
+        heldShape = shape
+        currentAnnotation = shape.current()
+        return shape
+    }
+
+    internal fun settleShape(shape: PdfHeldShape, progress: Float) {
+        if (heldShape !== shape) return
+        shape.settle(progress)
+        currentAnnotation = shape.current()
+    }
+
+    internal fun resizeShape(point: PdfPoint) {
+        val shape = heldShape ?: return
+        shape.resize(point)
+        currentAnnotation = shape.current()
+    }
+
     fun onDraw(point: PdfPoint) {
         val annotation = currentAnnotation ?: return
+        if (heldShape != null) return
         addPoint(point, keepTilt = annotation.inkType == InkType.PENCIL)
         currentAnnotation = annotation.copy(points = currentPoints)
     }
@@ -652,7 +690,17 @@ class PdfDrawingState {
         // A sample that lost its pressure (a dropped event) keeps the last known one.
         if (point.pressure >= 0f) lastPressure = point.pressure
         smoother.add(point.x, point.y, point.timestamp, lastPressure)
-        currentPoints.add(PdfPoint(point.x, point.y, point.timestamp, tilt = if (keepTilt) savedTilt(point.tilt) else PDF_INK_UNKNOWN))
+        currentPoints.add(
+            if (keepTilt) {
+                PdfPoint(
+                    point.x, point.y, point.timestamp,
+                    tilt = savedAngle(point.tilt, PDF_INK_UNKNOWN),
+                    orientation = savedAngle(point.orientation, PDF_INK_UNKNOWN_ORIENTATION),
+                )
+            } else {
+                PdfPoint(point.x, point.y, point.timestamp)
+            }
+        )
         for (age in 0 until smoother.revisedCount) {
             val index = currentPoints.lastIndex - age
             currentPoints[index] = currentPoints[index].copy(
@@ -664,7 +712,8 @@ class PdfDrawingState {
     private var lastPressure = 0f
 
     /** Rounded as the save format rounds it, so a reloaded stroke is identical. */
-    private fun savedTilt(tilt: Float): Float = if (tilt < 0f) PDF_INK_UNKNOWN else (tilt * 100f).roundToInt() / 100f
+    private fun savedAngle(angle: Float, unknown: Float): Float =
+        if (angle == unknown) unknown else (angle * 100f).roundToInt() / 100f
 
     /** Eraser strokes never create a [currentAnnotation] but still count as drawing. */
     fun onEraserStrokeStart() {
@@ -673,13 +722,17 @@ class PdfDrawingState {
 
     fun onDrawCancel() {
         isStrokeInProgress = false
+        heldShape = null
         currentAnnotation = null
         currentPoints.clear()
     }
 
     fun onDrawEnd(): PdfAnnotation? {
         isStrokeInProgress = false
-        val annotation = currentAnnotation ?: return null
+        val shape = heldShape
+        handDrawnStroke = shape?.drawn
+        heldShape = null
+        val annotation = shape?.finished() ?: currentAnnotation ?: return null
         val finalAnnot = if (annotation.points === currentPoints) {
             annotation.copy(points = currentPoints.toList())
         } else {
@@ -692,7 +745,7 @@ class PdfDrawingState {
 
     fun updateDrag(point: PdfPoint) {
         val annotation = currentAnnotation ?: return
-        if (currentPoints.isEmpty()) return
+        if (currentPoints.isEmpty() || heldShape != null) return
         val start = currentPoints.first()
         currentPoints.clear()
         currentPoints.add(start)
