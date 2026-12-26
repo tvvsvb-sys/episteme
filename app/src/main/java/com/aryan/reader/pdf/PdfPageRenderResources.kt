@@ -599,6 +599,14 @@ internal class PdfAnnotationRenderCache {
  * outside this class can observe the list changing underneath it.
  */
 @Stable
+/** What the writing sounds need to know. Positions are screen pixels. */
+internal interface PdfStrokeListener {
+    fun onStrokeStart(tool: InkType)
+    fun onStrokeMove(xPx: Float, yPx: Float, eventTimeMillis: Long)
+    fun onStrokeEnd()
+    fun onStrokeCancel()
+}
+
 class PdfDrawingState {
     private val currentPoints = mutableStateListOf<PdfPoint>()
     private val smoother = SharedPdfInkSmoother()
@@ -620,6 +628,7 @@ class PdfDrawingState {
 
     fun onDrawStart(pageIndex: Int, point: PdfPoint, type: InkType, color: Color, width: Float) {
         isStrokeInProgress = true
+        strokeListener?.onStrokeStart(type)
         heldShape = null
         handDrawnStroke = null
         currentPoints.clear()
@@ -716,16 +725,22 @@ class PdfDrawingState {
         if (angle == unknown) unknown else (angle * 100f).roundToInt() / 100f
 
     /** One pointer sample of the stroke in flight, in screen pixels, for the writing sounds. */
-    @Suppress("UNUSED_PARAMETER")
-    fun onStrokeMove(xPx: Float, yPx: Float, eventTimeMillis: Long) = Unit
+    fun onStrokeMove(xPx: Float, yPx: Float, eventTimeMillis: Long) {
+        strokeListener?.onStrokeMove(xPx, yPx, eventTimeMillis)
+    }
+
+    /** Hears about every stroke, pen or eraser, as it happens. */
+    internal var strokeListener: PdfStrokeListener? = null
 
     /** Eraser strokes never create a [currentAnnotation] but still count as drawing. */
     fun onEraserStrokeStart() {
         isStrokeInProgress = true
+        strokeListener?.onStrokeStart(InkType.ERASER)
     }
 
     fun onDrawCancel() {
         isStrokeInProgress = false
+        strokeListener?.onStrokeCancel()
         heldShape = null
         currentAnnotation = null
         currentPoints.clear()
@@ -733,6 +748,7 @@ class PdfDrawingState {
 
     fun onDrawEnd(): PdfAnnotation? {
         isStrokeInProgress = false
+        strokeListener?.onStrokeEnd()
         val shape = heldShape
         handDrawnStroke = shape?.drawn
         heldShape = null

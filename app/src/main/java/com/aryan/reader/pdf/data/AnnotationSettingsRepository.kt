@@ -124,6 +124,12 @@ data class AnnotationToolSettings(
         }
     }
 
+    /** A document opens with a pen in hand, not with the eraser, lasso or text tool of the last one. */
+    fun withPenInHand(): AnnotationToolSettings = when (getActiveTool()) {
+        InkType.ERASER, InkType.SELECT, InkType.TEXT -> withSelectedTool(getLastPenTool())
+        else -> this
+    }
+
     fun getActiveTool(): InkType = try {
         InkType.valueOf(selectedToolName)
     } catch (_: Exception) {
@@ -210,6 +216,7 @@ class AnnotationSettingsRepository(context: Context) {
             try {
                 json.decodeFromString<AnnotationToolSettings>(jsonString)
                     .let { it.copy(penPresets = SharedPdfPenPresets.sanitized(it.penPresets)) }
+                    .withPenInHand()
             } catch (e: Exception) {
                 Timber.e(e, "Failed to decode annotation settings")
                 AnnotationToolSettings()
@@ -273,7 +280,7 @@ class AnnotationSettingsRepository(context: Context) {
 
     fun resetPenPresets() = updatePenPresets { SharedPdfPenPresets.defaults }
 
-    private fun updatePenPresets(transform: (List<SharedPdfPenPreset>) -> List<SharedPdfPenPreset>) {
+    internal fun updatePenPresets(transform: (List<SharedPdfPenPreset>) -> List<SharedPdfPenPreset>) {
         saveSettings { current -> current.copy(penPresets = transform(current.penPresets)) }
     }
 

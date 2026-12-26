@@ -95,7 +95,7 @@ internal fun PdfTopBar(
     toolOrder: List<PdfReaderTool>,
     bottomTools: Set<String>,
     isScrollLocked: Boolean,
-    isEditMode: Boolean,
+    isPenTrayShown: Boolean,
     displayMode: DisplayMode,
     isRightToLeftPagination: Boolean,
     isKeepScreenOn: Boolean,
@@ -129,7 +129,7 @@ internal fun PdfTopBar(
     onSearchClick: () -> Unit,
     onToggleHighlights: () -> Unit,
     onShowAiHub: () -> Unit,
-    onToggleEditMode: () -> Unit,
+    onTogglePenTray: () -> Unit,
     onToggleTts: () -> Unit,
     isTtsPlayingOrLoading: Boolean,
     showAllTextHighlights: Boolean,
@@ -329,12 +329,12 @@ internal fun PdfTopBar(
                                                 }
                                             }
                                             PdfReaderTool.EDIT_MODE -> TooltipIconButton(
-											active = isEditMode,
-                                                text = if (isEditMode) stringResource(R.string.tooltip_edit_mode_exit) else stringResource(R.string.tooltip_edit_mode),
-                                                description = if (isEditMode) stringResource(R.string.tooltip_edit_mode_exit_desc) else stringResource(R.string.tooltip_edit_mode_desc),
-                                                onClick = onToggleEditMode
+											active = isPenTrayShown,
+                                                text = stringResource(if (isPenTrayShown) R.string.writing_tray_fold else R.string.writing_tray_show),
+                                                description = stringResource(R.string.writing_tray_show_desc),
+                                                onClick = onTogglePenTray
                                             ) {
-                                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.content_desc_toggle_editing_mode), tint = if (isEditMode) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Icon(Icons.Default.Edit, contentDescription = stringResource(if (isPenTrayShown) R.string.writing_tray_fold else R.string.writing_tray_show), tint = if (isPenTrayShown) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             PdfReaderTool.TTS_CONTROLS -> TooltipIconButton(
 											active = isTtsSessionActive,
@@ -434,7 +434,7 @@ internal fun PdfTopBar(
                                                         isTtsPlayingOrLoading = isTtsPlayingOrLoading,
                                                         showAllTextHighlights = showAllTextHighlights,
                                                         isHighlightingLoading = isHighlightingLoading,
-                                                        isEditMode = isEditMode,
+                                                        isPenTrayShown = isPenTrayShown,
                                                         isScrollLocked = isScrollLocked,
                                                         isTtsSessionActive = isTtsSessionActive,
                                                         isSliderActive = isSliderActive,
@@ -452,7 +452,7 @@ internal fun PdfTopBar(
                                                         onSearchClick = onSearchClick,
                                                         onToggleHighlights = onToggleHighlights,
                                                         onShowAiHub = onShowAiHub,
-                                                        onToggleEditMode = onToggleEditMode,
+                                                        onTogglePenTray = onTogglePenTray,
                                                         onToggleTts = onToggleTts,
                                                         onShowScreenOrientation = onShowScreenOrientation
                                                     )
@@ -712,7 +712,7 @@ private fun HiddenPdfToolMenuItem(
     isTtsPlayingOrLoading: Boolean,
     showAllTextHighlights: Boolean,
     isHighlightingLoading: Boolean,
-    isEditMode: Boolean,
+    isPenTrayShown: Boolean,
     isScrollLocked: Boolean,
     isTtsSessionActive: Boolean,
     isSliderActive: Boolean,
@@ -727,7 +727,7 @@ private fun HiddenPdfToolMenuItem(
     onSearchClick: () -> Unit,
     onToggleHighlights: () -> Unit,
     onShowAiHub: () -> Unit,
-    onToggleEditMode: () -> Unit,
+    onTogglePenTray: () -> Unit,
     onToggleTts: () -> Unit,
     onShowScreenOrientation: () -> Unit
 ) {
@@ -754,7 +754,7 @@ private fun HiddenPdfToolMenuItem(
                 PdfReaderTool.SEARCH -> onSearchClick()
                 PdfReaderTool.HIGHLIGHT_ALL -> onToggleHighlights()
                 PdfReaderTool.AI_FEATURES -> onShowAiHub()
-                PdfReaderTool.EDIT_MODE -> onToggleEditMode()
+                PdfReaderTool.EDIT_MODE -> onTogglePenTray()
                 PdfReaderTool.TTS_CONTROLS -> onToggleTts()
                 PdfReaderTool.SCREEN_ORIENTATION -> onShowScreenOrientation()
                 else -> Unit
@@ -784,7 +784,7 @@ private fun HiddenPdfToolMenuItem(
                     else Icon(painterResource(id = R.drawable.highlight_text), contentDescription = null, modifier = Modifier.size(20.dp), tint = if (showAllTextHighlights) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 PdfReaderTool.AI_FEATURES -> Icon(painterResource(id = R.drawable.ai), contentDescription = null, modifier = Modifier.size(20.dp))
-                PdfReaderTool.EDIT_MODE -> Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (isEditMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                PdfReaderTool.EDIT_MODE -> Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (isPenTrayShown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 PdfReaderTool.TTS_CONTROLS -> Icon(if (isTtsSessionActive) painterResource(id = R.drawable.close) else painterResource(id = R.drawable.text_to_speech), contentDescription = null, modifier = Modifier.size(20.dp), tint = if (isTtsSessionActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 PdfReaderTool.SCREEN_ORIENTATION -> Icon(Icons.Default.ScreenRotation, contentDescription = null, modifier = Modifier.size(20.dp))
                 else -> Icon(Icons.Default.MoreVert, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -862,7 +862,7 @@ fun PdfBottomBar(
     isTtsPlayingOrLoading: Boolean,
     showAllTextHighlights: Boolean,
     isHighlightingLoading: Boolean,
-    isEditMode: Boolean,
+    isPenTrayShown: Boolean,
     isScrollLocked: Boolean,
     isTtsSessionActive: Boolean,
     isSliderActive: Boolean,
@@ -877,7 +877,7 @@ fun PdfBottomBar(
     onSearchClick: () -> Unit,
     onToggleHighlights: () -> Unit,
     onShowAiHub: () -> Unit,
-    onToggleEditMode: () -> Unit,
+    onTogglePenTray: () -> Unit,
     onToggleTts: () -> Unit,
     onShowScreenOrientation: () -> Unit,
     showBubbleZoom: Boolean,
@@ -1002,12 +1002,12 @@ fun PdfBottomBar(
                                 }
                             }
                             PdfReaderTool.EDIT_MODE -> TooltipIconButton(
-											active = isEditMode,
-                                text = if (isEditMode) stringResource(R.string.tooltip_edit_mode_exit) else stringResource(R.string.tooltip_edit_mode),
-                                description = if (isEditMode) stringResource(R.string.tooltip_edit_mode_exit_desc) else stringResource(R.string.tooltip_edit_mode_desc),
-                                onClick = onToggleEditMode
+											active = isPenTrayShown,
+                                text = stringResource(if (isPenTrayShown) R.string.writing_tray_fold else R.string.writing_tray_show),
+                                description = stringResource(R.string.writing_tray_show_desc),
+                                onClick = onTogglePenTray
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.content_desc_toggle_editing_mode), tint = if (isEditMode) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(if (isPenTrayShown) R.string.writing_tray_fold else R.string.writing_tray_show), tint = if (isPenTrayShown) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             PdfReaderTool.TTS_CONTROLS -> TooltipIconButton(
 											active = isTtsSessionActive,

@@ -25,7 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.aryan.reader.R
 import com.aryan.reader.pdf.InkType
-import com.aryan.reader.pdf.data.PdfAnnotation
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 
@@ -114,14 +114,10 @@ internal fun toggleFavourite(
     return SharedPdfPenPresets.save(room, SharedPdfPenPreset(newId, name, tool.name, look.color.toArgb(), look.width))
 }
 
-/** What the eraser takes away. Erasing part of a stroke joins this list with the shared split code. */
-internal enum class EraserMode(@param:StringRes val label: Int) {
-    WHOLE(R.string.writing_eraser_whole),
-    HIGHLIGHTER(R.string.writing_eraser_highlighter);
-
-    fun mayErase(annotation: PdfAnnotation): Boolean = this == WHOLE || annotation.inkType.isHighlighter
-
-    companion object {
-        fun fromName(name: String?): EraserMode = entries.firstOrNull { it.name == name } ?: WHOLE
+@get:StringRes
+internal val SharedPdfEraserMode.label: Int
+    get() = when (this) {
+        SharedPdfEraserMode.PART -> R.string.writing_eraser_part
+        SharedPdfEraserMode.STROKE -> R.string.writing_eraser_whole
+        SharedPdfEraserMode.HIGHLIGHTER -> R.string.writing_eraser_highlighter
     }
-}

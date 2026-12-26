@@ -2916,7 +2916,6 @@
     <string name="writing_tray">Pen tray</string>
     <string name="writing_all_pens">All pens</string>
     <string name="writing_all_pens_hint">Pick one to use it. It joins the tray.</string>
-    <string name="writing_favourites">Favorite pens</string>
     <!-- %1$s = pen name, %2$s = colour name, %3$s = thickness. Example: "Favorite: Ballpoint pen, blue, thickness 2.2". -->
     <string name="writing_favourite_format">Favorite: %1$s, %2$s, thickness %3$s</string>
     <!-- Handle of the pen tray, for screen readers. -->
@@ -2934,6 +2933,7 @@
     <string name="writing_color_own">your own color</string>
     <!-- Highlighter option: strokes become straight along the text. -->
     <string name="writing_straight_lines">Keep lines straight</string>
+    <string name="writing_eraser_part">Part of a stroke</string>
     <string name="writing_eraser_whole">Whole stroke</string>
     <string name="writing_eraser_highlighter">Highlighter only</string>
     <!-- Colour names, used in the middle of a sentence. -->
@@ -2967,5 +2967,6 @@
     <string name="writing_pressure_normal">Normal</string>
     <string name="writing_pressure_firm">Firm</string>
     <string name="writing_pressure_hint">Light needs the least force for a thick line.</string>
-    <string name="writing_finger_question">Fingers turn pages and a pen writes.</string>
+    <!-- Shown once on a device without a pen. "Writing settings" is the panel with that name. -->
+    <string name="writing_finger_hint">Only a pen writes now. To write with a finger, turn it on in Writing settings.</string>
 </resources>

@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.aryan.reader.pdf.InkType
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 
 /** Everything the tray shows. */
@@ -40,7 +41,7 @@ internal data class WritingTrayModel(
     val canRedo: Boolean,
     val edge: TrayEdge,
     val isFolded: Boolean,
-    val eraserMode: EraserMode = EraserMode.WHOLE,
+    val eraserMode: SharedPdfEraserMode = SharedPdfEraserMode.PART,
     val keepsHighlighterStraight: Boolean = false,
     val settings: WritingSettings = WritingSettings(),
 ) {
@@ -59,7 +60,7 @@ internal data class WritingSettings(
 internal interface WritingTrayActions {
     fun pickTool(tool: InkType)
     fun changeLook(tool: InkType, look: ToolLook)
-    fun changeEraser(mode: EraserMode)
+    fun changeEraser(mode: SharedPdfEraserMode)
     fun changeStraightHighlighter(isStraight: Boolean)
     fun pickFavourite(favourite: SharedPdfPenPreset)
 

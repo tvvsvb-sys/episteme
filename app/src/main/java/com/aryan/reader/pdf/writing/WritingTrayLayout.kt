@@ -374,3 +374,30 @@ internal fun placeTrayPanel(
     )
     return TrayPanelPlacement(offset, button.center - offset)
 }
+
+/**
+ * Room, in dp, for others to keep clear of the tray: bars docked at the [top] and [bottom], controls
+ * floating over the lower middle ([overlays]), and the end of a document while [scroll]ing.
+ */
+@Immutable
+internal data class TrayRoom(
+    val top: Float = 0f,
+    val bottom: Float = 0f,
+    val overlays: Float = 0f,
+    val scroll: Float = 0f,
+)
+
+internal fun trayRoom(space: TraySpace, wanted: TrayEdge, isFolded: Boolean): TrayRoom {
+    val edge = trayEdgeFor(wanted, space)
+    val tray = trayGeometry(space, edge, trayTools(space.isSmall, InkType.PEN, null), favouriteCount = 1).bounds.height + EDGE_GAP
+    val button = PEN_BUTTON + PEN_BUTTON_GAP
+    val open = if (isFolded) 0f else tray
+    // The pen button sits in the corner, which only narrow screens need for the controls.
+    val buttonBelow = if (isFolded && edge != TrayEdge.TOP && space.isSmall) button else 0f
+    return TrayRoom(
+        top = if (edge == TrayEdge.TOP) open else 0f,
+        bottom = if (edge == TrayEdge.BOTTOM && !isFolded) open else buttonBelow,
+        overlays = if (edge == TrayEdge.BOTTOM && !isFolded) open else buttonBelow,
+        scroll = if (edge == TrayEdge.BOTTOM) tray else 0f,
+    )
+}

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.aryan.reader.R
 import com.aryan.reader.pdf.InkType
 import com.aryan.reader.pdf.toSharedPdfInkTool
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 import com.aryan.reader.shared.pdf.sharedPdfStrokeWidthRange
 import com.aryan.reader.shared.ui.SharedHsvColorPickerDialog
@@ -180,7 +181,7 @@ private fun ToolOptions(tool: InkType, model: WritingTrayModel, actions: Writing
     val look = model.looks.getValue(tool)
     PanelHeading(stringResource(tool.label))
     if (tool == InkType.ERASER) {
-        ChoiceBar(EraserMode.entries, model.eraserMode, { it.label }, onSelect = actions::changeEraser)
+        ChoiceBar(SharedPdfEraserMode.entries, model.eraserMode, { it.label }, onSelect = actions::changeEraser)
     } else {
         StrokePreview(tool, look, Modifier.fillMaxWidth().height(64.dp))
     }

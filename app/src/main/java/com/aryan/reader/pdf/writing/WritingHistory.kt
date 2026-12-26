@@ -36,6 +36,7 @@ internal fun HistoryAction.undoOn(ink: PageInk): PageInk = when (this) {
         ink.edit(pageIndex) { page -> page.filterNot { it.id in ids } }
     }
     is HistoryAction.Remove -> items.entries.fold(ink) { all, (page, erased) -> all.edit(page) { it + erased } }
+    is HistoryAction.Erase -> erasure.undo(ink)
     is HistoryAction.Transform -> ink.edit(pageIndex) { restorePdfAnnotationsById(it, before) }
     is HistoryAction.StyleChange -> ink.edit(pageIndex) { restorePdfAnnotationsById(it, before) }
 }
@@ -45,6 +46,7 @@ internal fun HistoryAction.redoOn(ink: PageInk): PageInk = when (this) {
     is HistoryAction.Add -> ink.edit(pageIndex) { it + annotation }
     is HistoryAction.AddMany -> ink.edit(pageIndex) { it + annotations }
     is HistoryAction.Remove -> items.entries.fold(ink) { all, (page, erased) -> all.edit(page) { it - erased.toSet() } }
+    is HistoryAction.Erase -> erasure.redo(ink)
     is HistoryAction.Transform -> ink.edit(pageIndex) { restorePdfAnnotationsById(it, after) }
     is HistoryAction.StyleChange -> ink.edit(pageIndex) { restorePdfAnnotationsById(it, after) }
 }

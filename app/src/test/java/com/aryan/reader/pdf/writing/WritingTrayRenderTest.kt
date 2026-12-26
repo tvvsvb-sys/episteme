@@ -47,6 +47,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.pdf.InkType
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 import com.aryan.reader.ui.theme.EpistemeDesign
@@ -257,7 +258,7 @@ private class FakeActions : WritingTrayActions {
     val log = mutableListOf<String>()
     override fun pickTool(tool: InkType) { log += "pick $tool" }
     override fun changeLook(tool: InkType, look: ToolLook) { log += "look $tool" }
-    override fun changeEraser(mode: EraserMode) { log += "eraser $mode" }
+    override fun changeEraser(mode: SharedPdfEraserMode) { log += "eraser $mode" }
     override fun changeStraightHighlighter(isStraight: Boolean) { log += "straight $isStraight" }
     override fun pickFavourite(favourite: SharedPdfPenPreset) { log += "pick favourite ${favourite.id}" }
     override fun toggleFavourite(name: String) { log += "favourite $name" }

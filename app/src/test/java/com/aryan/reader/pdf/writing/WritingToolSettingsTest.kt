@@ -20,9 +20,7 @@
 package com.aryan.reader.pdf.writing
 
 import androidx.compose.ui.graphics.Color
-import com.aryan.reader.pdf.AnnotationType
 import com.aryan.reader.pdf.InkType
-import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 import com.google.common.truth.Truth.assertThat
@@ -73,18 +71,4 @@ class WritingToolSettingsTest {
         assertThat(half.inkOpacity(InkType.HIGHLIGHTER)).isWithin(0.01f).of(0.5f)
         assertThat(half.copy(alpha = 1f)).isEqualTo(yellow)
     }
-
-    @Test
-    fun `highlighter only eraser leaves pen writing`() {
-        val pen = ink(InkType.PEN)
-        val flat = ink(InkType.HIGHLIGHTER)
-        val round = ink(InkType.HIGHLIGHTER_ROUND)
-
-        assertThat(listOf(pen, flat, round).filter { EraserMode.HIGHLIGHTER.mayErase(it) }).containsExactly(flat, round)
-        assertThat(listOf(pen, flat, round).all { EraserMode.WHOLE.mayErase(it) }).isTrue()
-        assertThat(EraserMode.fromName("nonsense")).isEqualTo(EraserMode.WHOLE)
-    }
-
-    private fun ink(type: InkType) =
-        PdfAnnotation(type = AnnotationType.INK, inkType = type, pageIndex = 0, points = emptyList(), color = Color.Black, strokeWidth = 0.01f)
 }

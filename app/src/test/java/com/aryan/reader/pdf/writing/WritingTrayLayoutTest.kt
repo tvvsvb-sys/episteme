@@ -186,4 +186,17 @@ class WritingTrayLayoutTest {
         val tall = placeTrayPanel(button, bar, Size(328f, 900f), tablet, TrayEdge.BOTTOM)
         assertThat(tall.offset.y).isEqualTo(8f)
     }
+
+    @Test
+    fun `others keep clear of the tray, and folding it never moves the page`() {
+        val open = trayRoom(tablet, TrayEdge.BOTTOM, isFolded = false)
+        val folded = trayRoom(tablet, TrayEdge.BOTTOM, isFolded = true)
+
+        assertThat(open.overlays).isEqualTo(76f)
+        assertThat(folded.overlays).isEqualTo(0f)
+        assertThat(folded.scroll).isEqualTo(open.scroll)
+        assertThat(trayRoom(tablet, TrayEdge.TOP, isFolded = false)).isEqualTo(TrayRoom(top = 76f))
+        assertThat(trayRoom(tablet, TrayEdge.LEFT, isFolded = false)).isEqualTo(TrayRoom())
+        assertThat(trayRoom(phone, TrayEdge.BOTTOM, isFolded = true).overlays).isEqualTo(70f)
+    }
 }

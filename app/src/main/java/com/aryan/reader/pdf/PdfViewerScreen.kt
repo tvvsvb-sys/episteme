@@ -48,7 +48,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -105,7 +104,6 @@ import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerState
@@ -194,7 +192,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -214,6 +211,32 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import com.aryan.reader.pdf.writing.PageTurnSounds
+import com.aryan.reader.pdf.writing.PdfWritingSounds
+import com.aryan.reader.pdf.writing.ToolLook
+import com.aryan.reader.pdf.writing.TrayEdge
+import com.aryan.reader.pdf.writing.TrayRoom
+import com.aryan.reader.pdf.writing.TraySpace
+import com.aryan.reader.pdf.writing.WritingSettings
+import com.aryan.reader.pdf.writing.WritingTray
+import com.aryan.reader.pdf.writing.WritingTrayActions
+import com.aryan.reader.pdf.writing.WritingTrayModel
+import com.aryan.reader.pdf.writing.WritingTrayState
+import com.aryan.reader.pdf.writing.deviceHasStylus
+import com.aryan.reader.pdf.writing.inkType
+import com.aryan.reader.pdf.writing.isPen
+import com.aryan.reader.pdf.writing.pagesAreEdited
+import com.aryan.reader.pdf.writing.redoOn
+import com.aryan.reader.pdf.writing.rememberPdfWritingSounds
+import com.aryan.reader.pdf.writing.toDockLocation
+import com.aryan.reader.pdf.writing.toTrayEdge
+import com.aryan.reader.pdf.writing.toggleFavourite
+import com.aryan.reader.pdf.writing.trayRoom
+import com.aryan.reader.pdf.writing.undoOn
+import com.aryan.reader.pdf.writing.writingHidesBars
+import com.aryan.reader.pdf.writing.writingNeedsEditMode
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
+import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
@@ -338,26 +361,13 @@ import com.aryan.reader.shared.pdf.PDF_MAX_ZOOM_SCALE
 import com.aryan.reader.shared.pdf.pdfDoubleTapTargetScale
 import com.aryan.reader.shared.pdf.isPdfTextDockSideDocked
 import com.aryan.reader.shared.pdf.isPdfTextDockTopAnchored
-import com.aryan.reader.shared.pdf.isSharedPdfAnnotationDockSide
-import com.aryan.reader.shared.pdf.isSharedPdfAnnotationDockSticky
-import com.aryan.reader.shared.pdf.SharedPdfAnnotationDockCompactSize
-import com.aryan.reader.shared.pdf.SharedPdfAnnotationDockHeight
-import com.aryan.reader.shared.pdf.SharedPdfDockSnapLeaveMargin
-import com.aryan.reader.shared.pdf.isSharedPdfAnnotationDockHiddenWhileDrawing
-import com.aryan.reader.shared.pdf.SharedPdfFloatingDockHeight
-import com.aryan.reader.shared.pdf.SharedPdfFloatingDockWidth
-import com.aryan.reader.shared.pdf.launchSharedPdfDockGlide
-import com.aryan.reader.shared.pdf.SharedPdfAnnotationSideRailWidth
 import com.aryan.reader.shared.pdf.SharedPdfSideWheelWidth
 import com.aryan.reader.shared.pdf.SharedPdfSideWheelHeight
 import com.aryan.reader.shared.pdf.shouldRefinePdfPageAspectRatios
 import com.aryan.reader.shared.pdf.resolveSharedPdfBarDropX
 import com.aryan.reader.shared.pdf.resolveSharedPdfDockSnapLocation
-import com.aryan.reader.shared.pdf.resolveSharedPdfSideWheelClearOfBarBand
 import com.aryan.reader.shared.pdf.resolveSharedPdfSideWheelDropY
-import com.aryan.reader.shared.pdf.sharedPdfSideWheelPopupSidePadPx
 import com.aryan.reader.shared.pdf.pdfTextDockKeyboardLiftPx
-import com.aryan.reader.shared.pdf.pdfTextDockRestingBottomPadding
 import com.aryan.reader.shared.pdf.shouldShowPdfTextDock
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationSessionAction
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationSessionState
@@ -391,8 +401,6 @@ import com.aryan.reader.shared.ui.SharedMobileSingleChoiceOption
 import com.aryan.reader.shared.ui.SharedMobileInfoConfirmationDialog
 import com.aryan.reader.shared.ui.SharedMobileExternalLinkDialog
 import com.aryan.reader.shared.ui.SharedMobileDocumentFormatDialog
-import com.aryan.reader.shared.ui.SharedPdfAndroidAnnotationDock
-import com.aryan.reader.shared.pdf.SharedPdfInkToolMapping
 import com.aryan.reader.shouldRenderReaderSlider
 import com.aryan.reader.summarizationUrl
 import com.aryan.reader.tts.ReaderTtsOverlaySize
@@ -414,6 +422,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.isActive
@@ -871,7 +880,7 @@ private fun PdfTopOverlayInsetDriver(surfaceState: PdfViewerSurfaceState) {
     val systemUiMode by surfaceState.systemUiMode
     val statusBarHeightDp by surfaceState.statusBarHeightDp
     val isPdfTabStripVisible by surfaceState.isPdfTabStripVisible
-    val showStandardBars = showBars && !isEditMode
+    val showStandardBars = showBars && !surfaceState.isTextToolInUse
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val isSplitPane = surfaceState.isSplitPane
     val targetTopOverlayInset = remember(
@@ -920,21 +929,18 @@ private fun PdfScrollLimitDriver(surfaceState: PdfViewerSurfaceState) {
     val density = surfaceState.density.value
     val isEditMode by surfaceState.isEditMode
     val navBarHeight = surfaceState.navBarHeight.value
-    val dockLocation by surfaceState.dockLocation
-    val isDockMinimized by surfaceState.isDockMinimized
     val systemUiMode by surfaceState.systemUiMode
     val showBars by surfaceState.showBars
     val isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-    val verticalHeaderHeight = surfaceState.verticalHeaderHeight.value
-    val showStandardBars = showBars && !isEditMode
+    val trayRoom = surfaceState.trayRoom.scroll.dp
+    val showStandardBars = showBars && !surfaceState.isTextToolInUse
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     val imeHeight = WindowInsets.ime.getBottom(density)
     val bottomScrollLimitPx = remember(
         isEditMode,
         imeHeight,
         navBarHeight,
-        dockLocation,
-        isDockMinimized,
+        trayRoom,
         systemUiMode,
         showBottomBar,
     ) {
@@ -943,24 +949,19 @@ private fun PdfScrollLimitDriver(surfaceState: PdfViewerSurfaceState) {
             systemUiMode == SystemUiMode.DEFAULT ||
             (systemUiMode == SystemUiMode.SYNC && showBottomBar)
         ) navBarHeight else 0
-        if (isEditMode) {
-            if (imeHeight > 0) {
-                imeHeight.toFloat()
-            } else if (dockLocation == DockLocation.BOTTOM && !isDockMinimized) {
-                with(density) { 64.dp.toPx() } + effectiveNavBar
-            } else {
-                with(density) { 16.dp.toPx() } + effectiveNavBar
-            }
+        // The last lines of a document can be scrolled out from under the tray, folded or not, so
+        // that folding it never moves the page.
+        val trayRoomPx = with(density) { trayRoom.toPx() }
+        if (isEditMode && imeHeight > 0) {
+            imeHeight.toFloat()
         } else if (showBottomBar) {
-            with(density) { 56.dp.toPx() } + effectiveNavBar
+            with(density) { 56.dp.toPx() } + effectiveNavBar + trayRoomPx
         } else {
-            effectiveNavBar.toFloat()
+            effectiveNavBar + trayRoomPx
         }
     }
-    val topScrollLimitPx = with(density) { verticalHeaderHeight.toPx() }
     SideEffect {
         surfaceState.bottomScrollLimitPx.value = bottomScrollLimitPx
-        surfaceState.topScrollLimitPx.value = topScrollLimitPx
     }
     LaunchedEffect(imeHeight, navBarHeight, systemUiMode, showStandardBars, isEditMode, bottomScrollLimitPx) {
         Timber.tag(PDF_LAYOUT_DEBUG_TAG).d("""
@@ -1089,7 +1090,6 @@ private fun PdfViewerScreenContent(
     val bookId = surfaceState.bookId
     val activeDocumentRenderKey = surfaceState.activeDocumentRenderKey
     val view = surfaceState.view
-    var isDockDragging by surfaceState.isDockDragging
     var initialScrollDone by surfaceState.initialScrollDone
     val reflowBookId = surfaceState.reflowBookId
     val hasReflowFile = surfaceState.hasReflowFile
@@ -1144,8 +1144,6 @@ private fun PdfViewerScreenContent(
     var isBubbleZoomModeActive by surfaceState.isBubbleZoomModeActive
     var showBubbleZoomDownloadDialog by surfaceState.showBubbleZoomDownloadDialog
     var dockLocation by surfaceState.dockLocation
-    var dockOffset by surfaceState.dockOffset
-    var snapPreviewLocation by surfaceState.snapPreviewLocation
     var paginationDraggingOffset by surfaceState.paginationDraggingOffset
     var paginationDraggingSize by surfaceState.paginationDraggingSize
     var paginationDragPageHeight by surfaceState.paginationDragPageHeight
@@ -1154,14 +1152,12 @@ private fun PdfViewerScreenContent(
     // Keep all chrome visibility derived from the state this composable observes. The setup
     // sibling also computes this value for system UI effects, but its plain bridge snapshot can
     // otherwise lag behind a document tap during the same frame.
-    val showStandardBars = showBars && !isEditMode
+    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by surfaceState.readerBrightnessSettings
     var showBrightnessSheet by surfaceState.showBrightnessSheet
     val updateReaderBrightness = surfaceState.updateReaderBrightness
-    val dockHeight = surfaceState.dockHeight
-    val dockHeightPx = surfaceState.dockHeightPx.value
     val density = surfaceState.density.value
     val viewConfiguration = surfaceState.viewConfiguration
     val searchState = surfaceState.searchState
@@ -1170,16 +1166,8 @@ private fun PdfViewerScreenContent(
     val isHighlighterSnapEnabled = surfaceState.isHighlighterSnapEnabled
     val selectedTool = surfaceState.selectedTool.value
     val lastPenTool = surfaceState.lastPenTool
-    val lastHighlighterTool = surfaceState.lastHighlighterTool
-    val dockPenColor = surfaceState.dockPenColor
-    val dockHighlighterColor = surfaceState.dockHighlighterColor
     val activeToolThickness = surfaceState.activeToolThickness
     val eraserToolThickness = surfaceState.eraserToolThickness
-    val fountainPenColor = surfaceState.fountainPenColor
-    val markerColor = surfaceState.markerColor
-    val pencilColor = surfaceState.pencilColor
-    val highlighterColor = surfaceState.highlighterColor
-    val highlighterRoundColor = surfaceState.highlighterRoundColor
     val isCurrentToolHighlighter = surfaceState.isCurrentToolHighlighter
     val currentSnapEnabled = surfaceState.currentSnapEnabled
     val currentIsHighlighter = surfaceState.currentIsHighlighter
@@ -1195,8 +1183,6 @@ private fun PdfViewerScreenContent(
     var allAnnotations by surfaceState.allAnnotations
     val undoStack = surfaceState.undoStack
     val redoStack = surfaceState.redoStack
-    val erasedAnnotationsFromStroke = surfaceState.erasedAnnotationsFromStroke
-    var lastEraserPoint by surfaceState.lastEraserPoint
     var inkSelection by surfaceState.inkSelection
     var selectionTransformSnapshot by surfaceState.selectionTransformSnapshot
     var selectionStyleSnapshot by surfaceState.selectionStyleSnapshot
@@ -1550,7 +1536,7 @@ private fun PdfViewerScreenContent(
         val controller = richTextController ?: return@LaunchedEffect
         val targetPage = controller.cursorPageIndex
 
-        if (isEditMode && targetPage >= 0 && targetPage < totalDisplayPages) {
+        if (surfaceState.isTextToolInUse && targetPage >= 0 && targetPage < totalDisplayPages) {
 
             if (displayMode == DisplayMode.PAGINATION) {
                 if (currentPaginationDisplayPage() != targetPage) {
@@ -3271,80 +3257,6 @@ private fun PdfViewerScreenContent(
         }
     }
 
-    fun isAnnotationHit(
-        annotation: PdfAnnotation,
-        hitPoint: PdfPoint,
-        lastHitPoint: PdfPoint?,
-        pageAspectRatio: Float,
-        threshold: Float
-    ): Boolean {
-        if (annotation.points.isEmpty()) return false
-
-        val effectiveThreshold = threshold + (annotation.strokeWidth / 2f)
-        val thresholdSq = effectiveThreshold * effectiveThreshold
-
-        fun distSqToEraser(px: Float, pyScaled: Float): Float {
-            val e1x = hitPoint.x
-            val e1yScaled = hitPoint.y / pageAspectRatio
-            if (lastHitPoint == null) {
-                val dx = px - e1x
-                val dy = pyScaled - e1yScaled
-                return dx * dx + dy * dy
-            }
-            val e0x = lastHitPoint.x
-            val e0yScaled = lastHitPoint.y / pageAspectRatio
-
-            val ex = e1x - e0x
-            val ey = e1yScaled - e0yScaled
-            val segLenSq = (ex * ex + ey * ey)
-            if (segLenSq < 1e-8f) {
-                val dx = px - e1x
-                val dy = pyScaled - e1yScaled
-                return dx * dx + dy * dy
-            }
-            val t = ((px - e0x) * ex + (pyScaled - e0yScaled) * ey) / segLenSq
-            val tClamped = t.coerceIn(0f, 1f)
-            val closestX = e0x + ex * tClamped
-            val closestY = e0yScaled + ey * tClamped
-            val dx = px - closestX
-            val dy = pyScaled - closestY
-            return dx * dx + dy * dy
-        }
-
-        if (annotation.points.size == 1) {
-            val p = annotation.points[0]
-            return distSqToEraser(p.x, p.y / pageAspectRatio) < thresholdSq
-        }
-
-        for (i in 0 until annotation.points.size - 1) {
-            val a = annotation.points[i]
-            val b = annotation.points[i + 1]
-
-            val pax = (hitPoint.x - a.x)
-            val pay = (hitPoint.y - a.y) / pageAspectRatio
-            val bax = (b.x - a.x)
-            val bay = (b.y - a.y) / pageAspectRatio
-
-            val segmentLenSq = (bax * bax + bay * bay).coerceAtLeast(1e-6f)
-            val t = (pax * bax + pay * bay) / segmentLenSq
-            val tClamped = t.coerceIn(0f, 1f)
-
-            val closestX = bax * tClamped
-            val closestY = bay * tClamped
-
-            val distSq = (pax - closestX) * (pax - closestX) + (pay - closestY) * (pay - closestY)
-
-            if (distSq < thresholdSq) return true
-
-            if (lastHitPoint != null) {
-                if (distSqToEraser(a.x, a.y / pageAspectRatio) < thresholdSq) return true
-                if (distSqToEraser(b.x, b.y / pageAspectRatio) < thresholdSq) return true
-            }
-        }
-
-        return false
-    }
-
     fun startTts(
         pageToReadOverride: Int? = null,
         startCharIndex: Int? = null,
@@ -4534,7 +4446,7 @@ private fun PdfViewerScreenContent(
                 reindexDialogVisible = showReindexDialog != null,
                 autoScrollActive = isAutoScrollModeActive,
                 drawerOpen = drawerState.isOpen,
-                richTextEditing = isEditMode,
+                richTextEditing = surfaceState.isTextToolInUse || !inkSelection.isEmpty,
                 aiHubVisible = showAiHubSheet,
                 permissionRationaleVisible = showPermissionRationaleDialog,
                 summarizationUpsellVisible = showSummarizationUpsellDialog,
@@ -4560,7 +4472,7 @@ private fun PdfViewerScreenContent(
             MobilePdfReaderBackAction.STOP_RICH_TEXT_EDITING -> {
                 pdfRichLayoutDiag("exit.path=backGesture source=STOP_RICH_TEXT_EDITING")
                 richTextController?.clearSelection()
-                isEditMode = false
+                surfaceState.pickWritingTool(surfaceState.lastPenTool)
                 showBars = true
             }
             MobilePdfReaderBackAction.CLOSE_AI_HUB -> showAiHubSheet = false
@@ -4732,9 +4644,6 @@ private fun PdfViewerScreenContent(
     }
 
     bindPdfViewerSurfaceChunk {
-        surfaceState.isAnnotationHit = { annotation: PdfAnnotation, hitPoint: PdfPoint, lastHitPoint: PdfPoint?, pageAspectRatio: Float, threshold: Float ->
-            isAnnotationHit(annotation, hitPoint, lastHitPoint, pageAspectRatio, threshold)
-        }
         surfaceState.navigateToPdfSearchResult = { result: SearchResult -> navigateToPdfSearchResult(result) }
     }
 
@@ -6057,7 +5966,6 @@ private fun PdfViewerDocumentSetup(
     val bookId = currentBookId ?: effectivePdfUri.toString().hashCode().toString()
     val activeDocumentRenderKey = currentBookId ?: effectivePdfUri.toString()
     val view = LocalView.current
-    var isDockDragging by remember { mutableStateOf(false) }
     var initialScrollDone by remember { mutableStateOf(false) }
 
     LaunchedEffect(
@@ -6201,8 +6109,9 @@ private fun PdfViewerDocumentSetup(
     }
 
     var showPenPlayground by rememberSaveable { mutableStateOf(false) }
-    var isEditMode by rememberSaveable { mutableStateOf(false) }
-    var isDockMinimized by rememberSaveable { mutableStateOf(false) }
+    // On while the tool in hand takes touches away from reading; see WritingMode.kt.
+    var isEditMode by rememberSaveable { mutableStateOf(!loadStylusOnlyMode(context)) }
+    var isDockMinimized by rememberSaveable { mutableStateOf(loadPenTrayFolded(context)) }
 
     var pendingNoteForNewHighlight by remember { mutableStateOf(false) }
     var highlightToNoteId by remember { mutableStateOf<String?>(null) }
@@ -6214,9 +6123,7 @@ private fun PdfViewerDocumentSetup(
         }
     }
 
-    val isDrawingActive by remember(isEditMode, isDockMinimized) {
-        derivedStateOf { isEditMode && !isDockMinimized }
-    }
+    val isDrawingActive = pagesAreEdited(isEditMode, isDockMinimized, toolSettings.getActiveTool())
 
     var isAutoScrollLocal by remember { mutableStateOf(loadPdfAutoScrollLocalMode(context, bookId)) }
 
@@ -6329,7 +6236,7 @@ private fun PdfViewerDocumentSetup(
         }
     }
 
-    val (initialDockLocation, initialDockOffset) = remember(context) { loadDockState(context) }
+    val initialDockLocation = remember(context) { loadDockState(context).first }
 
     var customHighlightColors by remember { mutableStateOf(loadCustomHighlightColors(context)) }
     var showHighlightColorPicker by remember { mutableStateOf(false) }
@@ -6345,15 +6252,13 @@ private fun PdfViewerDocumentSetup(
     }
 
     var dockLocation by remember { mutableStateOf(initialDockLocation) }
-    var dockOffset by remember { mutableStateOf(initialDockOffset) }
-    var snapPreviewLocation by remember { mutableStateOf<DockLocation?>(null) }
     var paginationDraggingOffset by remember { mutableStateOf(Offset.Zero) }
     var paginationDraggingSize by remember { mutableStateOf(Size.Zero) }
     var paginationDragPageHeight by remember { mutableFloatStateOf(0f) }
     var paginationOriginalRelSize by remember { mutableStateOf(Size.Zero) }
 
     LaunchedEffect(Unit) {
-        if (dockLocation == DockLocation.FLOATING && dockOffset == Offset.Zero) {
+        if (dockLocation == DockLocation.FLOATING) {
             dockLocation = DockLocation.BOTTOM
         }
     }
@@ -6370,7 +6275,7 @@ private fun PdfViewerDocumentSetup(
     }
 
     val window = (view.context as? Activity)?.window
-    val showStandardBars = showBars && !isEditMode
+    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by remember { mutableStateOf(loadReaderBrightnessSettings(context)) }
@@ -6448,8 +6353,6 @@ private fun PdfViewerDocumentSetup(
         }
     }
 
-    val dockHeight = PdfMainDockHeight
-    val dockHeightPx = with(LocalDensity.current) { dockHeight.toPx() }
     val density = LocalDensity.current
     val viewConfiguration = LocalViewConfiguration.current
 
@@ -6465,56 +6368,6 @@ private fun PdfViewerDocumentSetup(
     // height or every pane's bottom chrome floats above a phantom bar.
     val effectiveNavBarHeight = if (isSplitPane) 0 else navBarHeight
 
-    val targetVerticalHeaderHeight = remember(
-        dockLocation,
-        snapPreviewLocation,
-        isEditMode,
-        isDockDragging,
-        systemUiMode,
-        statusBarHeightDp,
-        isSplitPane
-    ) {
-        if (!isEditMode) {
-            0.dp
-        } else {
-            val isStickyTop = dockLocation == DockLocation.TOP && !isDockDragging
-            val isPreviewingTop = snapPreviewLocation == DockLocation.TOP
-            if (isStickyTop || isPreviewingTop) {
-                // Split panes sit below the workspace toolbar, which already
-                // pads for the status bar.
-                dockHeight + if (systemUiMode == SystemUiMode.DEFAULT && !isSplitPane) statusBarHeightDp else 0.dp
-            } else 0.dp
-        }
-    }
-
-    val verticalHeaderHeight by animateDpAsState(
-        targetValue = targetVerticalHeaderHeight,
-        animationSpec = tween(durationMillis = 200),
-        label = "verticalHeaderHeight"
-    )
-
-    val verticalFooterHeight by remember(
-        dockLocation,
-        snapPreviewLocation,
-        isEditMode,
-        isDockDragging,
-        systemUiMode,
-        navBarHeight,
-        density
-    ) {
-        derivedStateOf {
-            if (!isEditMode) {
-                0.dp
-            } else {
-                val isStickyBottom = dockLocation == DockLocation.BOTTOM && !isDockDragging
-                val isPreviewingBottom = snapPreviewLocation == DockLocation.BOTTOM
-
-                if (isStickyBottom || isPreviewingBottom) {
-                    dockHeight + if (systemUiMode == SystemUiMode.DEFAULT) with(density) { effectiveNavBarHeight.toDp() } else 0.dp
-                } else 0.dp
-            }
-        }
-    }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(ocrLanguage) { OcrHelper.init(ocrLanguage) }
@@ -6566,25 +6419,16 @@ private fun PdfViewerDocumentSetup(
         errorMessage?.let { showBanner(it, isError = true) }
     }
 
-    var showToolSettings by rememberSaveable { mutableStateOf(false) }
     val isHighlighterSnapEnabled = toolSettings.isHighlighterSnapEnabled
 
     val selectedTool = toolSettings.getActiveTool()
 
     val lastPenTool = toolSettings.getLastPenTool()
-    val lastHighlighterTool = toolSettings.getLastHighlighterTool()
-    val dockPenColor = toolSettings.getToolColor(lastPenTool)
-    val dockHighlighterColor = toolSettings.getToolColor(lastHighlighterTool)
 
     val activeToolColor = toolSettings.getToolColor(selectedTool)
     val activeToolThickness = toolSettings.getToolThickness(selectedTool)
     val eraserToolThickness = toolSettings.getToolThickness(InkType.ERASER)
 
-    val fountainPenColor = toolSettings.getToolColor(InkType.FOUNTAIN_PEN)
-    val markerColor = toolSettings.getToolColor(InkType.PEN)
-    val pencilColor = toolSettings.getToolColor(InkType.PENCIL)
-    val highlighterColor = toolSettings.getToolColor(InkType.HIGHLIGHTER)
-    val highlighterRoundColor = toolSettings.getToolColor(InkType.HIGHLIGHTER_ROUND)
 
     val isCurrentToolHighlighter =
         selectedTool == InkType.HIGHLIGHTER || selectedTool == InkType.HIGHLIGHTER_ROUND
@@ -6610,11 +6454,6 @@ private fun PdfViewerDocumentSetup(
     val undoStack = remember { mutableStateListOf<HistoryAction>() }
     val redoStack = remember { mutableStateListOf<HistoryAction>() }
 
-    val erasedAnnotationsFromStroke = remember {
-        mutableStateMapOf<Int, MutableList<PdfAnnotation>>()
-    }
-
-    var lastEraserPoint by remember { mutableStateOf<PdfPoint?>(null) }
 
     // Ink selection editing (tap-to-edit + lasso). Single-page scope on mobile.
     var inkSelection by remember { mutableStateOf(PdfInkSelection()) }
@@ -6975,7 +6814,6 @@ private fun PdfViewerDocumentSetup(
     surfaceState.bookId = bookId
     surfaceState.activeDocumentRenderKey = activeDocumentRenderKey
     surfaceState.view = view
-    surfaceState.isDockDragging = pdfViewerMutableValue({ isDockDragging }, { isDockDragging = it })
     surfaceState.initialScrollDone = pdfViewerMutableValue({ initialScrollDone }, { initialScrollDone = it })
     surfaceState.reflowBookId = reflowBookId
     surfaceState.hasReflowFile = hasReflowFile
@@ -7043,11 +6881,9 @@ private fun PdfViewerDocumentSetup(
     surfaceState.isBubbleZoomModeActive = pdfViewerMutableValue({ isBubbleZoomModeActive }, { isBubbleZoomModeActive = it })
     surfaceState.showBubbleZoomDownloadDialog = pdfViewerMutableValue({ showBubbleZoomDownloadDialog }, { showBubbleZoomDownloadDialog = it })
     surfaceState.dockLocation = pdfViewerMutableValue({ dockLocation }, { dockLocation = it })
-    surfaceState.dockOffset = pdfViewerMutableValue({ dockOffset }, { dockOffset = it })
     surfaceState.textDockLocation = pdfViewerMutableValue({ textDockLocation }, { textDockLocation = it })
     surfaceState.textDockOffset = pdfViewerMutableValue({ textDockOffset }, { textDockOffset = it })
     surfaceState.isTextDockDragging = pdfViewerMutableValue({ isTextDockDragging }, { isTextDockDragging = it })
-    surfaceState.snapPreviewLocation = pdfViewerMutableValue({ snapPreviewLocation }, { snapPreviewLocation = it })
     surfaceState.paginationDraggingOffset = pdfViewerMutableValue({ paginationDraggingOffset }, { paginationDraggingOffset = it })
     surfaceState.paginationDraggingSize = pdfViewerMutableValue({ paginationDraggingSize }, { paginationDraggingSize = it })
     surfaceState.paginationDragPageHeight = pdfViewerMutableValue({ paginationDragPageHeight }, { paginationDragPageHeight = it })
@@ -7056,30 +6892,21 @@ private fun PdfViewerDocumentSetup(
     surfaceState.readerBrightnessSettings = pdfViewerMutableValue({ readerBrightnessSettings }, { readerBrightnessSettings = it })
     surfaceState.showBrightnessSheet = pdfViewerMutableValue({ showBrightnessSheet }, { showBrightnessSheet = it })
     surfaceState.updateReaderBrightness = updateReaderBrightness
-    surfaceState.dockHeight = dockHeight
-    surfaceState.dockHeightPx.value = dockHeightPx
     surfaceState.density.value = density
     surfaceState.viewConfiguration = viewConfiguration
     surfaceState.statusBarHeightDp.value = statusBarHeightDp
     surfaceState.searchState = searchState
     surfaceState.navBarHeight.value = effectiveNavBarHeight
-    surfaceState.verticalHeaderHeight.value = verticalHeaderHeight
-    surfaceState.verticalFooterHeight.value = verticalFooterHeight
     surfaceState.errorMessage = pdfViewerMutableValue({ errorMessage }, { errorMessage = it })
-    surfaceState.showToolSettings = pdfViewerMutableValue({ showToolSettings }, { showToolSettings = it })
+    surfaceState.showToolSettings = pdfViewerMutableValue(
+        { surfaceState.tray.panel != null },
+        { if (!it) surfaceState.tray.panel = null },
+    )
     surfaceState.isHighlighterSnapEnabled = isHighlighterSnapEnabled
     surfaceState.selectedTool.value = selectedTool
     surfaceState.lastPenTool = lastPenTool
-    surfaceState.lastHighlighterTool = lastHighlighterTool
-    surfaceState.dockPenColor = dockPenColor
-    surfaceState.dockHighlighterColor = dockHighlighterColor
     surfaceState.activeToolThickness = activeToolThickness
     surfaceState.eraserToolThickness = eraserToolThickness
-    surfaceState.fountainPenColor = fountainPenColor
-    surfaceState.markerColor = markerColor
-    surfaceState.pencilColor = pencilColor
-    surfaceState.highlighterColor = highlighterColor
-    surfaceState.highlighterRoundColor = highlighterRoundColor
     surfaceState.isCurrentToolHighlighter = isCurrentToolHighlighter
     surfaceState.currentSnapEnabled = currentSnapEnabled
     surfaceState.currentIsHighlighter = currentIsHighlighter
@@ -7095,8 +6922,6 @@ private fun PdfViewerDocumentSetup(
     surfaceState.allAnnotations = pdfViewerMutableValue({ allAnnotations }, { allAnnotations = it })
     surfaceState.undoStack = undoStack
     surfaceState.redoStack = redoStack
-    surfaceState.erasedAnnotationsFromStroke = erasedAnnotationsFromStroke
-    surfaceState.lastEraserPoint = pdfViewerMutableValue({ lastEraserPoint }, { lastEraserPoint = it })
     surfaceState.inkSelection = pdfViewerMutableValue({ inkSelection }, { inkSelection = it })
     surfaceState.selectionTransformSnapshot =
         pdfViewerMutableValue({ selectionTransformSnapshot }, { selectionTransformSnapshot = it })
@@ -7311,7 +7136,6 @@ private class PdfViewerSurfaceState {
     lateinit var onNavigateBack: () -> Unit
     lateinit var jumpHistory: PdfViewerMutableValue<SharedPdfJumpHistory>
     var isComicFile: Boolean by androidx.compose.runtime.mutableStateOf(false)
-    var dockHeightPx: androidx.compose.runtime.MutableState<Float> = mutableStateOf(0f)
     var window: android.view.Window? = null
     lateinit var view: android.view.View
     lateinit var activeDocumentRenderKey: String
@@ -7343,6 +7167,56 @@ private class PdfViewerSurfaceState {
 
     // Shared by every page: in two-page view the hand rests on one page and the pen is on the other.
     val penInputPolicy = PdfPenInputPolicy()
+
+    val tray = WritingTrayState()
+
+    /** What the tray takes of the page, for everything that has to keep clear of it. */
+    var trayRoom: TrayRoom by androidx.compose.runtime.mutableStateOf(TrayRoom())
+
+    val isTextToolInUse: Boolean get() = writingHidesBars(isEditMode.value, selectedTool.value)
+
+    /** While the tray is folded fingers read, whatever they may do otherwise. */
+    val fingersOnlyRead: Boolean get() = isStylusOnlyMode.value || isDockMinimized.value
+
+    /** Everything that changes the tool goes through here, so that edit mode always fits the tool. */
+    fun pickWritingTool(tool: InkType) {
+        if (isTextToolInUse && tool != InkType.TEXT) finishTextEditing()
+        annotationSettingsRepo.updateSelectedTool(tool)
+        onWritingToolChanged(tool)
+    }
+
+    fun pickFavouritePen(favourite: SharedPdfPenPreset) {
+        val tool = favourite.inkType ?: return
+        if (isTextToolInUse) finishTextEditing()
+        annotationSettingsRepo.applyPenPreset(favourite)
+        onWritingToolChanged(tool)
+    }
+
+    private fun onWritingToolChanged(tool: InkType) {
+        inkSelection.value = PdfInkSelection()
+        isEditMode.value = writingNeedsEditMode(tool, fingersWrite = !isStylusOnlyMode.value)
+    }
+
+    private fun finishTextEditing() {
+        val box = textBoxes.firstOrNull { it.id == selectedTextBoxId.value }
+        if (box != null && box.text.isBlank()) textBoxes.remove(box)
+        selectedTextBoxId.value = null
+        richTextController?.let { controller -> coroutineScope.launch { controller.saveImmediate() } }
+        keyboardController?.hide()
+    }
+
+    fun letFingersWrite(isAllowed: Boolean) {
+        isStylusOnlyMode.value = !isAllowed
+        saveStylusOnlyMode(context, !isAllowed)
+        val tool = pdfPenInkTool(isEditMode.value, selectedTool.value, lastPenTool)
+        isEditMode.value = writingNeedsEditMode(tool, isAllowed)
+    }
+
+    fun foldPenTray(isFolded: Boolean) {
+        tray.panel = null
+        isDockMinimized.value = isFolded
+        savePenTrayFolded(context, isFolded)
+    }
     lateinit var viewConfiguration: androidx.compose.ui.platform.ViewConfiguration
     lateinit var currentActiveScale: PdfViewerMutableValue<Float>
     lateinit var currentActiveOffset: PdfViewerMutableValue<Offset>
@@ -7384,10 +7258,8 @@ private class PdfViewerSurfaceState {
     var currentStrokeColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
     var currentStrokeWidth: Float by androidx.compose.runtime.mutableStateOf(0f)
     var currentEraserStrokeWidth: Float by androidx.compose.runtime.mutableStateOf(0f)
-    lateinit var erasedAnnotationsFromStroke: androidx.compose.runtime.snapshots.SnapshotStateMap<Int, MutableList<PdfAnnotation>>
     lateinit var pageAspectRatios: PdfViewerMutableValue<List<Float>>
     lateinit var allAnnotations: PdfViewerMutableValue<Map<Int, List<PdfAnnotation>>>
-    lateinit var lastEraserPoint: PdfViewerMutableValue<PdfPoint?>
     lateinit var inkSelection: PdfViewerMutableValue<PdfInkSelection>
     lateinit var selectionTransformSnapshot: PdfViewerMutableValue<List<PdfAnnotation>?>
     lateinit var selectionStyleSnapshot: PdfViewerMutableValue<List<PdfAnnotation>?>
@@ -7430,8 +7302,6 @@ private class PdfViewerSurfaceState {
     // These values are produced by the setup sibling but consumed by independently recomposed
     // document/chrome groups. Keep them in stable Compose state so inset animations and system-bar
     // visibility changes invalidate the consumers exactly like the pre-extraction locals did.
-    var verticalHeaderHeight: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Dp> = mutableStateOf(0.dp)
-    var verticalFooterHeight: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Dp> = mutableStateOf(0.dp)
     lateinit var onZoomChangeStable: (Float) -> Unit
     lateinit var onHighlightLoadingStable: (Boolean) -> Unit
     lateinit var onShowDictionaryUpsellDialogStable: () -> Unit
@@ -7500,37 +7370,23 @@ private class PdfViewerSurfaceState {
     lateinit var smartSearchResult: PdfViewerMutableValue<SmartSearchResult?>
     lateinit var currentPdfSearchResult: PdfViewerMutableValue<SearchResult?>
     lateinit var dockLocation: PdfViewerMutableValue<DockLocation>
-    lateinit var dockOffset: PdfViewerMutableValue<Offset>
     lateinit var textDockLocation: PdfViewerMutableValue<DockLocation>
     lateinit var textDockOffset: PdfViewerMutableValue<Offset>
     lateinit var isTextDockDragging: PdfViewerMutableValue<Boolean>
     // Settle glides for the draggable docks, shared across chrome functions
     // so a landing bar can nudge a side-hugging wheel clear with the same
     // glide instead of overlapping it.
-    val annotationDockGlide = Animatable(Offset.Zero, Offset.VectorConverter)
     val textDockGlide = Animatable(Offset.Zero, Offset.VectorConverter)
     // Last measured root-space rects of both dock boxes (null while dragging
     // or before first layout): the overlap solver uses them so a dropped
     // dock never covers the other dock.
-    var annotationDockMeasuredRect: Rect? by androidx.compose.runtime.mutableStateOf(null)
     var textDockMeasuredRect: Rect? by androidx.compose.runtime.mutableStateOf(null)
     var highlighterPalette: List<Color> by androidx.compose.runtime.mutableStateOf(emptyList())
     var penPalette: List<Color> by androidx.compose.runtime.mutableStateOf(emptyList())
     var activeToolThickness: Float by androidx.compose.runtime.mutableStateOf(0f)
-    var fountainPenColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
-    var markerColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
-    var pencilColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
-    var highlighterColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
-    var highlighterRoundColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
     lateinit var annotationSettingsRepo: AnnotationSettingsRepository
-    lateinit var snapPreviewLocation: PdfViewerMutableValue<DockLocation?>
-    var dockHeight: androidx.compose.ui.unit.Dp = 0.dp
-    lateinit var isDockDragging: PdfViewerMutableValue<Boolean>
     lateinit var isDockMinimized: PdfViewerMutableValue<Boolean>
-    var dockPenColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
-    var dockHighlighterColor: Color by androidx.compose.runtime.mutableStateOf(Color.Unspecified)
     var lastPenTool: InkType by androidx.compose.runtime.mutableStateOf(InkType.PEN)
-    var lastHighlighterTool: InkType by androidx.compose.runtime.mutableStateOf(InkType.HIGHLIGHTER)
     lateinit var showZoomIndicator: PdfViewerMutableValue<Boolean>
     var zoomIndicatorPercentage: Int by mutableStateOf(0)
     var toolSettings: AnnotationToolSettings by androidx.compose.runtime.mutableStateOf(AnnotationToolSettings())
@@ -7565,7 +7421,6 @@ private class PdfViewerSurfaceState {
     lateinit var clearJumpHistory: () -> Unit
     lateinit var navigateToJumpHistoryPage: (Int) -> Unit
     lateinit var navigateToPdfPage: (Int, PdfNavigationReason, Boolean) -> Unit
-    lateinit var isAnnotationHit: (PdfAnnotation, PdfPoint, PdfPoint?, Float, Float) -> Boolean
     lateinit var navigateToPdfSearchResult: (SearchResult) -> Unit
     lateinit var showBanner: PdfViewerBanner
     lateinit var aiDefinitionResult: PdfViewerMutableValue<AiDefinitionResult?>
@@ -7652,6 +7507,10 @@ private class PdfViewerMutableValue<T>(
     override operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) {
         setter(value)
     }
+
+    var value: T
+        get() = getter()
+        set(value) = setter(value)
 }
 
 private fun <T> pdfViewerMutableValue(
@@ -7839,10 +7698,8 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     val currentStrokeColor = surfaceState.currentStrokeColor
     val currentStrokeWidth = surfaceState.currentStrokeWidth
     val currentEraserStrokeWidth = surfaceState.currentEraserStrokeWidth
-    val erasedAnnotationsFromStroke = surfaceState.erasedAnnotationsFromStroke
     var pageAspectRatios by surfaceState.pageAspectRatios
     var allAnnotations by surfaceState.allAnnotations
-    var lastEraserPoint by surfaceState.lastEraserPoint
     var inkSelection by surfaceState.inkSelection
     var selectionTransformSnapshot by surfaceState.selectionTransformSnapshot
     var selectionStyleSnapshot by surfaceState.selectionStyleSnapshot
@@ -7871,8 +7728,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     var paginationDraggingOffset by surfaceState.paginationDraggingOffset
     var showHighlightColorPicker by surfaceState.showHighlightColorPicker
     val isPdfDarkMode = surfaceState.isPdfDarkMode
-    val verticalHeaderHeight = surfaceState.verticalHeaderHeight.value
-    val verticalFooterHeight = surfaceState.verticalFooterHeight.value
     val onZoomChangeStable = surfaceState.onZoomChangeStable
     val onHighlightLoadingStable = surfaceState.onHighlightLoadingStable
     val onShowDictionaryUpsellDialogStable = surfaceState.onShowDictionaryUpsellDialogStable
@@ -7891,7 +7746,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     val onSingleTapStable = surfaceState.onSingleTapStable
     val paginationDisplayPageForPagerPage = surfaceState.paginationDisplayPageForPagerPage
     val detectSpeechBubblesForPage = surfaceState.detectSpeechBubblesForPage
-    val isAnnotationHit = surfaceState.isAnnotationHit
     val boxConstraints = constraints
     LaunchedEffect(boxConstraints.maxWidth, boxConstraints.maxHeight) {
         pdfSplitZoomDiag(
@@ -8109,8 +7963,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                     }
 
                     DisplayMode.VERTICAL_SCROLL -> {
-                        val headerHeight = verticalHeaderHeight
-                        val footerHeight = verticalFooterHeight
                         // In Always Show mode vertical content starts below the
                         // status bar; in Sync with Menus it stays edge-to-edge
                         // under it so the menu never pushes the page down.
@@ -8120,7 +7972,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                         val verticalStatusBarHeightDp = surfaceState.statusBarHeightDp.value
                         val padVerticalBelowStatusBar = shouldPadPdfVerticalContentBelowStatusBar(
                             mode = verticalSystemUiMode,
-                            standardReaderChromeVisible = verticalShowBars && !isEditMode,
+                            standardReaderChromeVisible = verticalShowBars && !surfaceState.isTextToolInUse,
                             isVerticalMode = true,
                             isSplitPane = surfaceState.isSplitPane,
                         )
@@ -8141,34 +7993,32 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                         @Suppress("ControlFlowWithEmptyBody") val onDrawStartStable =
                             remember {
                                 { pageIndex: Int, point: PdfPoint, isEraserOverride: Boolean ->
-                                    if (showToolSettings) {
-                                        showToolSettings = false
-                                    } else {
-                                        val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
-                                        if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
-                                        } else if (effectiveTool == InkType.ERASER) {
-                                            surfaceState.startErasing()
-                                            val eraserStrokeWidth = resolveEraserStrokeWidth(
-                                                isEraserOverride,
-                                                currentStrokeWidthState,
-                                                currentEraserStrokeWidthState
-                                            )
+                                    // The stroke that closes a panel is a stroke all the same.
+                                    showToolSettings = false
+                                    val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
+                                    if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
+                                    } else if (effectiveTool == InkType.ERASER) {
+                                        surfaceState.startErasing()
+                                        val eraserStrokeWidth = resolveEraserStrokeWidth(
+                                            isEraserOverride,
+                                            currentStrokeWidthState,
+                                            currentEraserStrokeWidthState
+                                        )
 
-                                            surfaceState.eraseInk(
-                                                pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
-                                            )
-                                        } else {
-                                            val pointWithTime = point.copy(
-                                                timestamp = System.currentTimeMillis()
-                                            )
-                                            drawingState.onDrawStart(
-                                                pageIndex,
-                                                pointWithTime,
-                                                effectiveTool,
-                                                currentStrokeColorState,
-                                                currentStrokeWidthState
-                                            )
-                                        }
+                                        surfaceState.eraseInk(
+                                            pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                                        )
+                                    } else {
+                                        val pointWithTime = point.copy(
+                                            timestamp = System.currentTimeMillis()
+                                        )
+                                        drawingState.onDrawStart(
+                                            pageIndex,
+                                            pointWithTime,
+                                            effectiveTool,
+                                            currentStrokeColorState,
+                                            currentStrokeWidthState
+                                        )
                                     }
                                 }
                             }
@@ -8476,8 +8326,8 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                 totalPages = totalDisplayPages,
                                 pageAspectRatios = ratiosHolder,
                                 virtualPages = virtualPages,
-                                headerHeight = headerHeight,
-                                footerHeight = footerHeight,
+                                headerHeight = 0.dp,
+                                footerHeight = 0.dp,
                                 onPageClick = onSingleTapStable,
                                 modifier = Modifier.testTag(VERTICAL_SCROLL_TAG),
                                 onZoomChange = onZoomChangeStable,
@@ -8542,7 +8392,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                     textDockLocationValue,
                                     isTextDockDraggingValue
                                 ),
-                                isStylusOnlyMode = isStylusOnlyMode,
+                                isStylusOnlyMode = surfaceState.fingersOnlyRead,
                                 penInputPolicy = surfaceState.penInputPolicy,
                                 stylusButtonHovering = stylusButtonHovering,
                                 isEditMode = isDrawingActive,
@@ -9082,7 +8932,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         // can otherwise lag behind a tap handled by the document viewport.
         var isTopToolbarEnabled by surfaceState.isTopToolbarEnabled
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !isEditMode
+        val showStandardBars = showBars && !surfaceState.isTextToolInUse
         val showTopBar = showStandardBars && isTopToolbarEnabled
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         LaunchedEffect(showBars, isEditMode, ownsPaneGlobals) {
@@ -9340,34 +9190,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         }
     }
     val showPdfAiHub = { if (ownsPaneGlobals) showAiHubSheet = true }
-    val togglePdfEditMode = {
-        if (ownsPaneGlobals) {
-            val newEditMode = !isEditMode
-            val currentActivePage = richTextController?.activePageIndex ?: -1
-            Timber.tag("RichTextMigration").i("Edit Toggle: $isEditMode -> $newEditMode (ActivePage: $currentActivePage)")
-            pdfRichLayoutDiag(
-                "edit.toggle $isEditMode -> $newEditMode active=$currentActivePage " +
-                    "pageLayouts=${richTextController?.pageLayouts?.size ?: 0}"
-            )
-
-            if (!newEditMode && richTextController != null) {
-                coroutineScope.launch {
-                    pdfRichLayoutDiag("edit.saveBegin active=$currentActivePage")
-                    richTextController.saveImmediate()
-                    pdfRichLayoutDiag(
-                        "edit.saveEnd active=${richTextController.activePageIndex} " +
-                            "pageLayouts=${richTextController.pageLayouts.size}"
-                    )
-                    withContext(Dispatchers.Main) {
-                        keyboardController?.hide()
-                    }
-                }
-            }
-
-            isEditMode = newEditMode
-            if (!newEditMode) showBars = true
-        }
-    }
+    val togglePenTray = { if (ownsPaneGlobals) surfaceState.foldPenTray(!surfaceState.isDockMinimized.value) }
     val togglePdfTts = {
         if (ownsPaneGlobals) {
             if (isTtsSessionActive) {
@@ -9415,7 +9238,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         toolOrder = toolOrder,
         bottomTools = bottomTools,
         isScrollLocked = isScrollLocked,
-        isEditMode = isEditMode,
+        isPenTrayShown = !surfaceState.isDockMinimized.value,
         displayMode = displayMode,
         isRightToLeftPagination = rightToLeftPagination,
         isKeepScreenOn = isKeepScreenOn,
@@ -9487,7 +9310,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         onSearchClick = showPdfSearch,
         onToggleHighlights = togglePdfHighlights,
         onShowAiHub = showPdfAiHub,
-        onToggleEditMode = togglePdfEditMode,
+        onTogglePenTray = togglePenTray,
         onToggleTts = togglePdfTts,
         tapToNavigateEnabled = tapToNavigateEnabled,
         onToggleTapToNavigate = {
@@ -9861,8 +9684,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         val onOpenSplit = surfaceState.onOpenSplit
         val viewModel = surfaceState.viewModel
         val isComicFile = surfaceState.isComicFile
-        val dockHeight = SharedPdfAnnotationDockHeight
-        val dockHeightPx = with(density) { dockHeight.toPx() }
         val isHighlighterSnapEnabled = surfaceState.isHighlighterSnapEnabled
         val isCurrentToolHighlighter = surfaceState.isCurrentToolHighlighter
         var isScrollLocked by surfaceState.isScrollLocked
@@ -9881,12 +9702,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showBubbleZoomDownloadDialog by surfaceState.showBubbleZoomDownloadDialog
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !isEditMode
+        val showStandardBars = showBars && !surfaceState.isTextToolInUse
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isHighlightingLoading by surfaceState.isHighlightingLoading
         val isOss = surfaceState.isOss
         var dockLocation by surfaceState.dockLocation
-        var dockOffset by surfaceState.dockOffset
         // Text dock placement (the text dock UI lives in PdfViewerChromeTts,
         // but overlap resolution needs its slot here when the pen dock lands).
         var textDockLocation by surfaceState.textDockLocation
@@ -9895,19 +9715,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         val highlighterPalette = surfaceState.highlighterPalette
         val penPalette = surfaceState.penPalette
         val activeToolThickness = surfaceState.activeToolThickness
-        val fountainPenColor = surfaceState.fountainPenColor
-        val markerColor = surfaceState.markerColor
-        val pencilColor = surfaceState.pencilColor
-        val highlighterColor = surfaceState.highlighterColor
-        val highlighterRoundColor = surfaceState.highlighterRoundColor
         val annotationSettingsRepo = surfaceState.annotationSettingsRepo
-        var snapPreviewLocation by surfaceState.snapPreviewLocation
-        var isDockDragging by surfaceState.isDockDragging
         var isDockMinimized by surfaceState.isDockMinimized
-        val dockPenColor = surfaceState.dockPenColor
-        val dockHighlighterColor = surfaceState.dockHighlighterColor
         val lastPenTool = surfaceState.lastPenTool
-        val lastHighlighterTool = surfaceState.lastHighlighterTool
         val showBanner = surfaceState.showBanner
         val bookId = surfaceState.bookId
         val ttsState = surfaceState.ttsState
@@ -9977,34 +9787,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
             }
         }
         val showPdfAiHub = { if (ownsPaneGlobals) showAiHubSheet = true }
-        val togglePdfEditMode = {
-            if (ownsPaneGlobals) {
-                val newEditMode = !isEditMode
-                val currentActivePage = richTextController?.activePageIndex ?: -1
-                Timber.tag("RichTextMigration").i("Edit Toggle: $isEditMode -> $newEditMode (ActivePage: $currentActivePage)")
-                pdfRichLayoutDiag(
-                    "edit.toggle $isEditMode -> $newEditMode active=$currentActivePage " +
-                        "pageLayouts=${richTextController?.pageLayouts?.size ?: 0}"
-                )
-
-                if (!newEditMode && richTextController != null) {
-                    coroutineScope.launch {
-                        pdfRichLayoutDiag("edit.saveBegin active=$currentActivePage")
-                        richTextController.saveImmediate()
-                        pdfRichLayoutDiag(
-                            "edit.saveEnd active=${richTextController.activePageIndex} " +
-                                "pageLayouts=${richTextController.pageLayouts.size}"
-                        )
-                        withContext(Dispatchers.Main) {
-                            keyboardController?.hide()
-                        }
-                    }
-                }
-
-                isEditMode = newEditMode
-                if (!newEditMode) showBars = true
-            }
-        }
+        val togglePenTray = { if (ownsPaneGlobals) surfaceState.foldPenTray(!surfaceState.isDockMinimized.value) }
         val togglePdfTts = {
             if (ownsPaneGlobals) {
                 if (isTtsSessionActive) {
@@ -10032,7 +9815,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         isTtsPlayingOrLoading = isPdfTtsPlayingOrLoading,
         showAllTextHighlights = showAllTextHighlights,
         isHighlightingLoading = isHighlightingLoading,
-        isEditMode = isEditMode,
+        isPenTrayShown = !surfaceState.isDockMinimized.value,
         isScrollLocked = isScrollLocked,
         isTtsSessionActive = isTtsSessionActive,
         isSliderActive = isPageSliderVisible,
@@ -10047,7 +9830,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         onSearchClick = showPdfSearch,
         onToggleHighlights = togglePdfHighlights,
         onShowAiHub = showPdfAiHub,
-        onToggleEditMode = togglePdfEditMode,
+        onTogglePenTray = togglePenTray,
         onToggleTts = togglePdfTts,
         onShowScreenOrientation = { if (ownsPaneGlobals) showScreenOrientationSheet = true },
         showBubbleZoom = isComicFile,
@@ -10068,791 +9851,153 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         }
     )
 
-    if (isEditMode) {
-        val density = LocalDensity.current
+    PdfWritingLayer(surfaceState)
+}
 
-        val popupPlacementConfig =
-            remember(dockLocation, dockOffset, boxMaxHeightFloat, dockHeightPx, isDockDragging) {
-                val margin = 16.dp
-                val isSideDocked = isSharedPdfAnnotationDockSide(dockLocation) && !isDockDragging
-                if (isSideDocked) {
-                    // Side wheels pin to the top edge; live pads beside the
-                    // wheel are computed below so the popup rides the wheel.
-                    Triple(
-                        if (dockLocation == DockLocation.LEFT) Alignment.TopStart else Alignment.TopEnd,
-                        0.dp,
-                        0.dp,
-                    )
-                } else {
-                    val dockTopY = when (dockLocation) {
-                        DockLocation.TOP -> 0f
-                        DockLocation.BOTTOM -> boxMaxHeightFloat - dockHeightPx
-                        DockLocation.LEFT, DockLocation.RIGHT -> dockOffset.y
-                        DockLocation.FLOATING -> dockOffset.y
-                    }
-
-                    val dockBottomY = dockTopY + dockHeightPx
-                    val dockCenterY = dockTopY + (dockHeightPx / 2f)
-                    val isDockInBottomHalf = dockCenterY > (boxMaxHeightFloat / 2f)
-
-                    if (isDockInBottomHalf) {
-                        val distFromBottom = boxMaxHeightFloat - dockTopY
-                        val paddingBottom = with(density) { distFromBottom.toDp() } + margin
-                        Triple(Alignment.BottomCenter, 0.dp, paddingBottom.coerceAtLeast(0.dp))
-                    } else {
-                        val paddingTop = with(density) { dockBottomY.toDp() } + margin
-                        Triple(Alignment.TopCenter, paddingTop.coerceAtLeast(0.dp), 0.dp)
-                    }
-                }
-            }
-
-        val (popupAlign, popupTopPad, popupBottomPad) = popupPlacementConfig
-        val isAnnotationSideDocked = isSharedPdfAnnotationDockSide(dockLocation) && !isDockDragging
-        // Settle glides + measured rects live on the surface state so the
-        // text dock section (another chrome function) shares them: a landing
-        // bar can nudge a side-hugging wheel clear with the same glide.
-        val annotationGlide = surfaceState.annotationDockGlide
-        val textGlide = surfaceState.textDockGlide
-        // Overlap gap between two docks (stacking / nudges).
-        val dockOverlapGapPx = with(density) { 8.dp.toPx() }
-        val annotationWheelWidthPx = with(density) { SharedPdfAnnotationSideRailWidth.toPx() }
-        val annotationWheelHeightPx = with(density) { SharedPdfSideWheelHeight.toPx() }
-        val annotationCompactSizePx = with(density) { SharedPdfAnnotationDockCompactSize.toPx() }
-        val annotationSnapLeaveMarginPx = with(density) { SharedPdfDockSnapLeaveMargin.toPx() }
-        val floatingDockWidthPx = with(density) { SharedPdfFloatingDockWidth.toPx() }
-        val floatingDockHeightPx = with(density) { SharedPdfFloatingDockHeight.toPx() }
-        val annotationStatusTopPx = with(density) {
-            if (systemUiMode == SystemUiMode.DEFAULT) statusBarHeightDp.toPx() else 0f
-        }
-        val annotationNavBottomPx = if (systemUiMode == SystemUiMode.DEFAULT) {
-            navBarHeight.toFloat()
-        } else {
-            0f
-        }
-        // Side wheels slide freely along the edge: Y lives in the drag
-        // offset, clamped clear of the status and navigation bars.
-        fun annotationSideSlotX(location: DockLocation): Float = when (location) {
-            DockLocation.RIGHT -> boxMaxWidthFloat - annotationWheelWidthPx
-            else -> 0f
-        }
-        // Settle glide: on every drop the dock eases from the release point
-        // into its slot instead of jumping (hoisted above so a landing bar
-        // can nudge the other dock's wheel clear).
-        // Live wheel geometry so the tool-settings popup rides beside the
-        // wheel (top- or bottom-anchored to stay on screen).
-        val annotationWheelYpx = (dockOffset.y + annotationGlide.value.y).coerceIn(
-            annotationStatusTopPx,
-            (boxMaxHeightFloat - annotationWheelHeightPx).coerceAtLeast(annotationStatusTopPx),
+/** The pen tray over the page, and the writing sounds. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritingLayer(surfaceState: PdfViewerSurfaceState) {
+    val sounds = rememberPdfWritingSounds(surfaceState.drawingState, surfaceState.activeTheme.value.textureId)
+    PageTurnSounds(sounds, surfaceState.pagerState) {
+        surfaceState.displayMode.value == DisplayMode.PAGINATION &&
+            surfaceState.initialScrollDone.value &&
+            !surfaceState.isFastScrubbing.value
+    }
+    LaunchedEffect(surfaceState.drawingState) {
+        snapshotFlow { surfaceState.drawingState.isStrokeInProgress }.collect { surfaceState.tray.onStrokeActive(it) }
+    }
+    val canWrite = surfaceState.ownsPaneGlobals && surfaceState.pdfDocument.value != null &&
+        surfaceState.errorMessage.value == null
+    // Something else fills the screen, or moves the page by itself.
+    val isPageBusy = surfaceState.isAutoScrollModeActive.value ||
+        (surfaceState.searchState.isSearchActive && surfaceState.searchState.showSearchResultsPanel)
+    val insets = pdfTrayInsets(surfaceState)
+    val room = if (canWrite && !isPageBusy) {
+        trayRoom(
+            TraySpace(maxWidth.value, maxHeight.value, insets.first.value, insets.second.value),
+            surfaceState.dockLocation.value.toTrayEdge(),
+            surfaceState.isDockMinimized.value,
         )
-        val annotationWheelInBottomHalf =
-            annotationWheelYpx + annotationWheelHeightPx / 2f > boxMaxHeightFloat / 2f
-        val popupSidePad = if (isAnnotationSideDocked) SharedPdfAnnotationSideRailWidth + 16.dp else 0.dp
-        // Popup pads are clamped in the shared policy: the wheel is a fixed
-        // 192dp tall, so when it outlives the box (IME open, split screen)
-        // "space below the wheel" goes negative and padding throws.
-        val popupSideTopPad = if (isAnnotationSideDocked && !annotationWheelInBottomHalf) {
-            with(density) {
-                sharedPdfSideWheelPopupSidePadPx(
-                    wheelYPx = annotationWheelYpx,
-                    wheelHeightPx = annotationWheelHeightPx,
-                    boxHeightPx = boxMaxHeightFloat,
-                    wheelInBottomHalf = false,
-                ).toDp()
-            }
-        } else {
-            0.dp
+    } else {
+        TrayRoom()
+    }
+    SideEffect { surfaceState.trayRoom = room }
+    if (!canWrite) return
+    val actions = remember(surfaceState, sounds) { PdfWritingActions(surfaceState, sounds) }
+    AnimatedVisibility(visible = !isPageBusy, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
+        WritingTray(pdfTrayModel(surfaceState, sounds), actions, surfaceState.tray, Modifier, insets.first, insets.second)
+    }
+}
+
+/** What the reader's bars and the system take at the top and at the bottom. */
+@Composable
+private fun pdfTrayInsets(surfaceState: PdfViewerSurfaceState): Pair<Dp, Dp> {
+    val hasBars = surfaceState.showBars.value && !surfaceState.isTextToolInUse
+    val hasBottomBar = hasBars && surfaceState.isBottomToolbarEnabled.value
+    val mode = surfaceState.systemUiMode.value
+    val statusBar = if (surfaceState.isSplitPane || mode != SystemUiMode.DEFAULT) 0.dp else surfaceState.statusBarHeightDp.value
+    val top = maxOf(surfaceState.topOverlayInsetAnimation.targetValue, statusBar)
+    var bottom = 0.dp
+    if (mode == SystemUiMode.DEFAULT || (mode == SystemUiMode.SYNC && hasBottomBar)) {
+        bottom += with(LocalDensity.current) { surfaceState.navBarHeight.value.toDp() }
+    }
+    val isSearching = surfaceState.searchState.isSearchActive
+    if (hasBottomBar && !isSearching) {
+        bottom += 56.dp
+        val jumps = surfaceState.jumpHistory.value
+        if (jumps.backPage != null || jumps.forwardPage != null) bottom += 40.dp
+    }
+    if (surfaceState.pdfSliderChromeVisible) bottom += 52.dp
+    // The buttons that go from one search result to the next.
+    if (isSearching) bottom += 80.dp
+    return top to bottom
+}
+
+@Composable
+private fun pdfTrayModel(surfaceState: PdfViewerSurfaceState, sounds: PdfWritingSounds): WritingTrayModel {
+    val tools = surfaceState.toolSettings
+    val looks = remember(tools) {
+        InkType.entries.associateWith { ToolLook(tools.getToolColor(it), tools.getToolThickness(it)) }
+    }
+    return WritingTrayModel(
+        tool = pdfPenInkTool(surfaceState.isEditMode.value, surfaceState.selectedTool.value, surfaceState.lastPenTool),
+        looks = looks,
+        favourites = remember(tools) { tools.getAvailablePenPresets() },
+        canUndo = surfaceState.undoStack.isNotEmpty(),
+        canRedo = surfaceState.redoStack.isNotEmpty(),
+        edge = surfaceState.dockLocation.value.toTrayEdge(),
+        isFolded = surfaceState.isDockMinimized.value,
+        eraserMode = tools.getEraserMode(),
+        keepsHighlighterStraight = tools.isHighlighterSnapEnabled,
+        settings = WritingSettings(
+            soundsOn = sounds.isOn,
+            volume = sounds.volume,
+            fingersWrite = !surfaceState.isStylusOnlyMode.value,
+            pressure = tools.getPressureSensitivity(),
+        ),
+    )
+}
+
+private class PdfWritingActions(
+    private val surfaceState: PdfViewerSurfaceState,
+    private val sounds: PdfWritingSounds,
+) : WritingTrayActions {
+    private val repository get() = surfaceState.annotationSettingsRepo
+    private var hasExplainedFingers = false
+
+    override fun pickTool(tool: InkType) {
+        surfaceState.pickWritingTool(tool)
+        if (tool.isPen && surfaceState.isStylusOnlyMode.value && !hasExplainedFingers && !deviceHasStylus()) {
+            hasExplainedFingers = true
+            surfaceState.showBanner(surfaceState.context.getString(R.string.writing_finger_hint))
         }
-        val popupSideBottomPad = if (isAnnotationSideDocked && annotationWheelInBottomHalf) {
-            with(density) {
-                sharedPdfSideWheelPopupSidePadPx(
-                    wheelYPx = annotationWheelYpx,
-                    wheelHeightPx = annotationWheelHeightPx,
-                    boxHeightPx = boxMaxHeightFloat,
-                    wheelInBottomHalf = true,
-                ).toDp()
-            }
-        } else {
-            0.dp
-        }
+    }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedVisibility(
-                visible = showToolSettings,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .align(popupAlign)
-                    .padding(
-                        top = popupTopPad + popupSideTopPad,
-                        bottom = popupBottomPad + popupSideBottomPad,
-                        start = if (isAnnotationSideDocked && dockLocation == DockLocation.LEFT) popupSidePad else 0.dp,
-                        end = if (isAnnotationSideDocked && dockLocation == DockLocation.RIGHT) popupSidePad else 0.dp,
-                    )
-                    .testTag("ToolSettingsPopup")
-            ) {
-                val currentPalette =
-                    if (isCurrentToolHighlighter) highlighterPalette else penPalette
+    override fun changeLook(tool: InkType, look: ToolLook) {
+        repository.updateToolColor(tool, look.color)
+        repository.updateToolThickness(tool, look.width)
+    }
 
-                ToolSettingsPopup(
-                    selectedTool = selectedTool,
-                    activeToolThickness = activeToolThickness,
-                    fountainPenColor = fountainPenColor,
-                    markerColor = markerColor,
-                    pencilColor = pencilColor,
-                    highlighterColor = highlighterColor,
-                    highlighterRoundColor = highlighterRoundColor,
-                    activePalette = currentPalette,
-                    onToolTypeChanged = { newType ->
-                        annotationSettingsRepo.updateSelectedTool(newType)
-                    },
-                    onColorChanged = { color ->
-                        annotationSettingsRepo.updateToolColor(selectedTool, color)
-                    },
-                    onThicknessChanged = { thickness ->
-                        annotationSettingsRepo.updateToolThickness(
-                            selectedTool, thickness
-                        )
-                    },
-                    onPaletteChange = { newPalette ->
-                        if (isCurrentToolHighlighter) {
-                            annotationSettingsRepo.updateHighlighterPalette(
-                                newPalette
-                            )
-                        } else {
-                            annotationSettingsRepo.updatePenPalette(newPalette)
-                        }
-                    },
-                    isHighlighterSnapEnabled = isHighlighterSnapEnabled,
-                    onSnapToggle = { annotationSettingsRepo.updateHighlighterSnap(it) }
-                )
-            }
+    override fun changeEraser(mode: SharedPdfEraserMode) = repository.updateEraserMode(mode)
+    override fun changeStraightHighlighter(isStraight: Boolean) = repository.updateHighlighterSnap(isStraight)
+    override fun pickFavourite(favourite: SharedPdfPenPreset) = surfaceState.pickFavouritePen(favourite)
 
-            snapPreviewLocation?.let { location ->
-                // Ghost of the landing slot: the live dock keeps its origin
-                // form while dragging, so the target is drawn here instead of
-                // morphing the dock mid-drag (which fed its measured size
-                // back into the snap resolver and made it flip at the bottom).
-                val previewColor = Color.Black.copy(alpha = 0.35f)
-                when (location) {
-                    DockLocation.LEFT -> Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(SharedPdfAnnotationSideRailWidth)
-                            .align(Alignment.CenterStart)
-                            .background(previewColor)
-                    )
-                    DockLocation.RIGHT -> Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(SharedPdfAnnotationSideRailWidth)
-                            .align(Alignment.CenterEnd)
-                            .background(previewColor)
-                    )
-                    else -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(dockHeight)
-                            .align(
-                                if (location == DockLocation.TOP) Alignment.TopCenter
-                                else Alignment.BottomCenter
-                            )
-                            .background(previewColor)
-                    )
-                }
-            }
+    override fun toggleFavourite(name: String) {
+        val tool = surfaceState.toolSettings.getActiveTool()
+        val look = ToolLook(surfaceState.toolSettings.getToolColor(tool), surfaceState.toolSettings.getToolThickness(tool))
+        repository.updatePenPresets { toggleFavourite(it, tool, look, name, newId = java.util.UUID.randomUUID().toString()) }
+    }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        when {
-                            isDockDragging -> Modifier
-                            dockLocation == DockLocation.TOP -> Modifier
-                            dockLocation == DockLocation.BOTTOM -> Modifier
-                            else -> Modifier
-                        }
-                    )
-            ) {
-                val isDockCompact = isDockMinimized && !isDockDragging
-                val isDraggingOrFloating = isDockDragging || dockLocation == DockLocation.FLOATING
-                val isTopBottomSticky = (dockLocation == DockLocation.TOP || dockLocation == DockLocation.BOTTOM) && !isDockDragging
-                val isSideSticky = isSharedPdfAnnotationDockSide(dockLocation) && !isDockDragging
-                // Dragging shows the compact floating palette (or the 48dp
-                // handle when minimized), never the origin bar/wheel: the
-                // lifted dock stays small at the center, and the snap
-                // resolver no longer sees a full-width bar touching both
-                // sides (which only ever offered LEFT).
-                val dragModifier = when {
-                    isDraggingOrFloating ->
-                        Modifier.offset {
-                            IntOffset(dockOffset.x.roundToInt(), dockOffset.y.roundToInt())
-                        }
-                    // Compact edge handles pin by alignment; a side handle
-                    // keeps its free Y slide.
-                    isDockCompact && isSharedPdfAnnotationDockSide(dockLocation) ->
-                        Modifier.offset { IntOffset(0, dockOffset.y.roundToInt()) }
-                    isSideSticky ->
-                        Modifier.offset { IntOffset(dockOffset.x.roundToInt(), dockOffset.y.roundToInt()) }
-                    else -> Modifier
-                }
-                // Settle glide applied under the live drag offset: the dock
-                // eases into its slot instead of jumping.
-                val glideModifier =
-                    if (isDockDragging) {
-                        Modifier
-                    } else {
-                        Modifier.offset {
-                            IntOffset(
-                                annotationGlide.value.x.roundToInt(),
-                                annotationGlide.value.y.roundToInt(),
-                            )
-                        }
-                    }
+    override fun undo() = step(surfaceState.undoStack, surfaceState.redoStack, "undo") { undoOn(it) }
+    override fun redo() = step(surfaceState.redoStack, surfaceState.undoStack, "redo") { redoOn(it) }
 
-                val alignModifier = when {
-                    isDraggingOrFloating -> Modifier
-                    // Minimized collapses to the compact handle at every
-                    // location: centered on top/bottom, flush to the side
-                    // edge (keeping the free Y) on LEFT/RIGHT.
-                    isDockCompact -> when (dockLocation) {
-                        DockLocation.TOP -> Modifier.align(Alignment.TopCenter)
-                        DockLocation.BOTTOM -> Modifier.align(Alignment.BottomCenter)
-                        DockLocation.LEFT -> Modifier.align(Alignment.TopStart)
-                        DockLocation.RIGHT -> Modifier.align(Alignment.TopEnd)
-                        else -> Modifier
-                    }
-                    dockLocation == DockLocation.TOP -> Modifier.align(Alignment.TopCenter)
-                    dockLocation == DockLocation.BOTTOM -> Modifier.align(Alignment.BottomCenter)
-                    // Side wheels pin to the top edge; the stored offset
-                    // carries the free Y slide.
-                    dockLocation == DockLocation.LEFT -> Modifier.align(Alignment.TopStart)
-                    dockLocation == DockLocation.RIGHT -> Modifier.align(Alignment.TopStart)
-                    else -> Modifier
-                }
+    /** Saved at once: a stroke that is gone must also leave the file, or the next merge brings it back. */
+    private fun step(
+        from: MutableList<HistoryAction>,
+        to: MutableList<HistoryAction>,
+        reason: String,
+        change: HistoryAction.(Map<Int, List<PdfAnnotation>>) -> Map<Int, List<PdfAnnotation>>,
+    ) {
+        val action = from.removeLastOrNull() ?: return
+        val before = surfaceState.allAnnotations.value
+        val after = action.change(before)
+        surfaceState.allAnnotations.value = after
+        to.add(action)
+        surfaceState.persistInkAnnotationsNow(after, removedPdfAnnotations(before, after), reason)
+    }
 
-                val widthModifier = when {
-                    isDraggingOrFloating || isDockCompact -> Modifier
-                    isTopBottomSticky -> Modifier.fillMaxWidth()
-                    isSideSticky -> Modifier
-                    else -> Modifier
-                }
+    override fun moveTo(edge: TrayEdge) {
+        surfaceState.dockLocation.value = edge.toDockLocation()
+        saveDockState(surfaceState.context, edge.toDockLocation(), Offset.Zero)
+    }
 
-                val effectiveNavBarForDock = if (systemUiMode == SystemUiMode.DEFAULT) with(density) { navBarHeight.toDp() } else 0.dp
-                val paddingModifier = when {
-                    isDraggingOrFloating -> Modifier
-                    isDockCompact && (dockLocation == DockLocation.TOP || dockLocation == DockLocation.BOTTOM) -> Modifier.padding(
-                        bottom = if (dockLocation == DockLocation.BOTTOM) effectiveNavBarForDock else 0.dp,
-                        top = if (dockLocation == DockLocation.TOP && systemUiMode == SystemUiMode.DEFAULT) statusBarHeightDp else 0.dp
-                    )
-                    isDockCompact -> Modifier
-                    isTopBottomSticky -> Modifier.padding(
-                        bottom = if (dockLocation == DockLocation.BOTTOM) effectiveNavBarForDock else 0.dp,
-                        top = if (dockLocation == DockLocation.TOP && systemUiMode == SystemUiMode.DEFAULT) statusBarHeightDp else 0.dp
-                    )
-                    isSideSticky -> Modifier
-                    else -> Modifier
-                }
+    override fun fold(isFolded: Boolean) = surfaceState.foldPenTray(isFolded)
 
-                val isSticky = isSharedPdfAnnotationDockSticky(dockLocation, isDockDragging)
-
-                // Hide the dock while a pen/highlighter/eraser stroke is being
-                // drawn so it never covers the annotation area; it returns on
-                // lift/cancel.
-                val hideAnnotationDockWhileDrawing = isSharedPdfAnnotationDockHiddenWhileDrawing(
-                    isEditMode = isEditMode,
-                    isStrokeInProgress = surfaceState.drawingState.isStrokeInProgress,
-                )
-
-                if (!hideAnnotationDockWhileDrawing) {
-                Box(
-                    modifier = Modifier
-                        .then(alignModifier)
-                        .then(dragModifier)
-                        .then(glideModifier)
-                        .onGloballyPositioned {
-                            if (!isDockDragging) {
-                                surfaceState.annotationDockMeasuredRect =
-                                    Rect(it.localToRoot(Offset.Zero), it.size.toSize())
-                            }
-                        }
-                        .pointerInput(dockLocation, isDockMinimized) {
-                            // Settles the drop with a glide: eases from the
-                            // release point into the new slot.
-                            fun glideToDocked(docked: Offset) {
-                                val delta = dockOffset - docked
-                                dockOffset = docked
-                                coroutineScope.launch {
-                                    annotationGlide.stop()
-                                    annotationGlide.snapTo(delta)
-                                    annotationGlide.animateTo(
-                                        Offset.Zero,
-                                        tween(durationMillis = 300),
-                                    )
-                                }
-                            }
-                            fun settleTo(target: DockLocation) {
-                                isDockDragging = false
-                                dockLocation = target
-                                // Docked slot for the glide: full-width bars
-                                // pin to the edge, side wheels keep their
-                                // drop Y — slid above or below the text dock
-                                // when they would overlap it (same-side
-                                // stacking or a top/bottom text bar).
-                                val docked = when (target) {
-                                    DockLocation.TOP -> if (isDockMinimized) {
-                                        Offset((boxMaxWidthFloat - annotationCompactSizePx) / 2f, annotationStatusTopPx)
-                                    } else {
-                                        Offset(0f, 0f)
-                                    }
-                                    DockLocation.BOTTOM -> if (isDockMinimized) {
-                                        Offset(
-                                            (boxMaxWidthFloat - annotationCompactSizePx) / 2f,
-                                            boxMaxHeightFloat - annotationNavBottomPx - annotationCompactSizePx,
-                                        )
-                                    } else {
-                                        Offset(
-                                            0f,
-                                            boxMaxHeightFloat - dockHeightPx - annotationNavBottomPx,
-                                        )
-                                    }
-                                    DockLocation.LEFT, DockLocation.RIGHT -> {
-                                        val slotX = annotationSideSlotX(target)
-                                        Offset(
-                                            slotX,
-                                            resolveSharedPdfSideWheelDropY(
-                                                proposedY = dockOffset.y,
-                                                ownLeftPx = slotX,
-                                                ownWidthPx = annotationWheelWidthPx,
-                                                ownHeightPx = annotationWheelHeightPx,
-                                                edgeTopPx = annotationStatusTopPx,
-                                                edgeBottomPx = boxMaxHeightFloat - annotationNavBottomPx,
-                                                gapPx = dockOverlapGapPx,
-                                                other = surfaceState.textDockMeasuredRect,
-                                            ),
-                                        )
-                                    }
-                                    DockLocation.FLOATING -> {
-                                        val floatingHeightPx = if (isDockMinimized) {
-                                            annotationCompactSizePx
-                                        } else {
-                                            floatingDockHeightPx
-                                        }
-                                        Offset(
-                                            resolveSharedPdfBarDropX(
-                                                proposedX = dockOffset.x.coerceIn(0f, boxMaxWidthFloat - 100f),
-                                                ownTopPx = dockOffset.y,
-                                                ownWidthPx = if (isDockMinimized) annotationCompactSizePx else floatingDockWidthPx,
-                                                ownHeightPx = floatingHeightPx,
-                                                rootWidthPx = boxMaxWidthFloat,
-                                                gapPx = dockOverlapGapPx,
-                                                sideWheel = surfaceState.textDockMeasuredRect
-                                                    ?.takeIf {
-                                                        isPdfTextDockSideDocked(textDockLocation) &&
-                                                            !isTextDockDragging
-                                                    },
-                                            ),
-                                            dockOffset.y.coerceIn(
-                                                0f,
-                                                (boxMaxHeightFloat - annotationNavBottomPx - floatingHeightPx)
-                                                    .coerceAtLeast(0f),
-                                            ),
-                                        )
-                                    }
-                                }
-                                glideToDocked(docked)
-                                saveDockState(context, dockLocation, dockOffset)
-                                // A full-width bar cannot shift sideways, so
-                                // a side-hugging text wheel slides clear of
-                                // the landed bar instead (with a glide).
-                                // A minimized dock lands as a centered 48dp
-                                // handle, so it never covers a side wheel.
-                                if (!isDockMinimized &&
-                                    (target == DockLocation.TOP || target == DockLocation.BOTTOM) &&
-                                    isPdfTextDockSideDocked(textDockLocation) && !isTextDockDragging
-                                ) {
-                                    val landedBarHeightPx = with(density) { dockHeight.toPx() }
-                                    val barFromY = if (target == DockLocation.TOP) {
-                                        0f
-                                    } else {
-                                        boxMaxHeightFloat - annotationNavBottomPx - landedBarHeightPx
-                                    }
-                                    val barToY = if (target == DockLocation.TOP) {
-                                        annotationStatusTopPx + landedBarHeightPx
-                                    } else {
-                                        boxMaxHeightFloat
-                                    }
-                                    val clearedY = resolveSharedPdfSideWheelClearOfBarBand(
-                                        wheelY = textDockOffset.y,
-                                        // Both wheels share the same geometry.
-                                        wheelHeightPx = annotationWheelHeightPx,
-                                        edgeTopPx = annotationStatusTopPx,
-                                        edgeBottomPx = boxMaxHeightFloat - annotationNavBottomPx,
-                                        gapPx = dockOverlapGapPx,
-                                        barFromYPx = barFromY,
-                                        barToYPx = barToY,
-                                    )
-                                    if (clearedY != textDockOffset.y) {
-                                        launchSharedPdfDockGlide(
-                                            scope = coroutineScope,
-                                            glide = textGlide,
-                                            current = textDockOffset,
-                                            docked = Offset(
-                                                annotationSideSlotX(textDockLocation),
-                                                clearedY,
-                                            ),
-                                            setOffset = { textDockOffset = it },
-                                        )
-                                        saveTextDockState(context, textDockLocation, textDockOffset)
-                                    }
-                                }
-                            }
-                            val onDragStart: (Offset) -> Unit = { startOffset ->
-                                isDockDragging = true
-                                snapPreviewLocation = null
-                                coroutineScope.launch { annotationGlide.stop() }
-
-                                if (dockLocation != DockLocation.FLOATING) {
-                                    // Lift into the compact palette centered
-                                    // on the finger: a small floating dock
-                                    // fits the middle of the page and stays
-                                    // clear of the side snap zones there.
-                                    val dragWidth = if (isDockMinimized) {
-                                        annotationCompactSizePx
-                                    } else {
-                                        floatingDockWidthPx
-                                    }
-                                    val dragHeight = if (isDockMinimized) {
-                                        annotationCompactSizePx
-                                    } else {
-                                        floatingDockHeightPx
-                                    }
-                                    val measured = surfaceState.annotationDockMeasuredRect
-                                    val anchorX = (measured?.left ?: dockOffset.x) + startOffset.x
-                                    val anchorY = (measured?.top ?: dockOffset.y) + startOffset.y
-                                    dockOffset = Offset(
-                                        (anchorX - dragWidth / 2f)
-                                            .coerceIn(0f, (boxMaxWidthFloat - dragWidth).coerceAtLeast(0f)),
-                                        (anchorY - dragHeight / 2f).coerceIn(
-                                            annotationStatusTopPx,
-                                            (boxMaxHeightFloat - annotationNavBottomPx - dragHeight)
-                                                .coerceAtLeast(annotationStatusTopPx),
-                                        ),
-                                    )
-                                }
-                            }
-
-                            val onDrag: (
-                                PointerInputChange, Offset
-                            ) -> Unit = { change, dragAmount ->
-                                change.consume()
-                                // Drag size is the compact palette (or the
-                                // 48dp handle), independent of the origin
-                                // bar/wheel and of layout re-measure timing.
-                                val dragWidth = if (isDockMinimized) {
-                                    annotationCompactSizePx
-                                } else {
-                                    floatingDockWidthPx
-                                }
-                                val dragHeight = if (isDockMinimized) {
-                                    annotationCompactSizePx
-                                } else {
-                                    floatingDockHeightPx
-                                }
-                                // Keep the dock inside the usable area so the
-                                // release point is already near its slot;
-                                // dragging under the nav bar used to snap
-                                // back up on drop.
-                                val maxX = (boxMaxWidthFloat - dragWidth).coerceAtLeast(0f)
-                                val maxY = (boxMaxHeightFloat - annotationNavBottomPx - dragHeight)
-                                    .coerceAtLeast(annotationStatusTopPx)
-                                dockOffset = Offset(
-                                    (dockOffset.x + dragAmount.x).coerceIn(0f, maxX),
-                                    (dockOffset.y + dragAmount.y)
-                                        .coerceIn(annotationStatusTopPx, maxY),
-                                )
-
-                                // Contact-based: snaps to the edge the dock
-                                // touches most (a wide bar in the corner snaps
-                                // to the bottom, not the side). Resolve
-                                // against the usable area (clear of the
-                                // status/nav bars) so a tall status bar inset
-                                // never pushes the top edge out of reach.
-                                // Hysteresis keeps the active preview from
-                                // flapping while the dock hovers a threshold.
-                                val usableHeightPx = (boxMaxHeightFloat -
-                                    annotationStatusTopPx - annotationNavBottomPx).coerceAtLeast(1f)
-                                snapPreviewLocation = resolveSharedPdfDockSnapLocation(
-                                    dockOffsetX = dockOffset.x,
-                                    dockOffsetY = dockOffset.y - annotationStatusTopPx,
-                                    boxWidthPx = boxMaxWidthFloat,
-                                    boxHeightPx = usableHeightPx,
-                                    dockWidthPx = dragWidth,
-                                    dockHeightPx = dragHeight,
-                                    currentPreview = snapPreviewLocation,
-                                    leaveMarginPx = annotationSnapLeaveMarginPx,
-                                )
-                            }
-
-                            val onDragEnd: () -> Unit = {
-                                val preview = snapPreviewLocation
-                                snapPreviewLocation = null
-                                // No edge touched: the bar floats free.
-                                settleTo(preview ?: DockLocation.FLOATING)
-                            }
-
-                            val onDragCancel: () -> Unit = {
-                                // Settle in place so a cancelled drag never
-                                // jumps.
-                                snapPreviewLocation = null
-                                settleTo(dockLocation)
-                            }
-
-                            if (dockLocation == DockLocation.FLOATING) {
-                                detectDragGestures(
-                                    onDragStart = onDragStart,
-                                    onDrag = onDrag,
-                                    onDragEnd = onDragEnd,
-                                    onDragCancel = onDragCancel
-                                )
-                            } else {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = onDragStart,
-                                    onDrag = onDrag,
-                                    onDragEnd = onDragEnd,
-                                    onDragCancel = onDragCancel
-                                )
-                            }
-                        }) {
-                    SharedPdfAndroidAnnotationDock(
-                        selectedTool = SharedPdfInkToolMapping.toSharedPdfInkTool(selectedTool.name),
-                        activePenColor = dockPenColor,
-                        activeHighlighterColor = dockHighlighterColor,
-                        lastPenTool = SharedPdfInkToolMapping.toSharedPdfInkTool(lastPenTool.name),
-                        lastHighlighterTool = SharedPdfInkToolMapping.toSharedPdfInkTool(lastHighlighterTool.name),
-                        isStylusOnlyMode = isStylusOnlyMode,
-                        onToggleStylusOnlyMode = {
-                            isStylusOnlyMode = !isStylusOnlyMode
-                            saveStylusOnlyMode(context, isStylusOnlyMode)
-                        },
-                        onToolClick = { clickedSharedTool ->
-                            val clickedTool = InkType.valueOf(
-                                SharedPdfInkToolMapping.toAndroidInkTypeName(clickedSharedTool)
-                            )
-                            if (clickedTool == InkType.TEXT) {
-                                annotationSettingsRepo.updateSelectedTool(
-                                    clickedTool
-                                )
-                                showToolSettings = false
-                                inkSelection = PdfInkSelection()
-                            } else if (clickedTool == InkType.SELECT) {
-                                annotationSettingsRepo.updateSelectedTool(
-                                    clickedTool
-                                )
-                                showToolSettings = false
-                            } else if (selectedTool == clickedTool) {
-                                if (clickedTool == InkType.PEN || clickedTool == InkType.FOUNTAIN_PEN || clickedTool == InkType.PENCIL || clickedTool == InkType.HIGHLIGHTER || clickedTool == InkType.HIGHLIGHTER_ROUND || clickedTool == InkType.ERASER) {
-                                    showToolSettings = !showToolSettings
-                                }
-                            } else {
-                                if (showToolSettings) {
-                                    coroutineScope.launch {
-                                        showToolSettings = false
-                                        delay(250)
-                                        annotationSettingsRepo.updateSelectedTool(
-                                            clickedTool
-                                        )
-                                        showToolSettings = true
-                                    }
-                                } else {
-                                    annotationSettingsRepo.updateSelectedTool(
-                                        clickedTool
-                                    )
-                                    inkSelection = PdfInkSelection()
-                                }
-                            }
-                        },
-                        onUndo = {
-                            if (undoStack.isNotEmpty()) {
-                                val action = undoStack.removeAt(undoStack.lastIndex)
-                                val annotationsBeforeUndo = allAnnotations
-                                when (action) {
-                                    is HistoryAction.Add -> {
-                                        val pageIndex = action.pageIndex
-                                        val annotation = action.annotation
-                                        val pageAnnotations =
-                                            allAnnotations[pageIndex] ?: emptyList()
-
-                                        val newForPage = pageAnnotations - annotation
-                                        allAnnotations =
-                                            allAnnotations + (pageIndex to newForPage)
-
-                                        redoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Erase -> {
-                                        allAnnotations = action.erasure.undo(allAnnotations)
-                                        redoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Remove -> {
-                                        var currentAllAnnotations = allAnnotations
-                                        action.items.forEach { (pageIndex, annotations) ->
-                                            val pageList =
-                                                currentAllAnnotations[pageIndex]
-                                                    ?: emptyList()
-                                            currentAllAnnotations =
-                                                currentAllAnnotations + (pageIndex to (pageList + annotations))
-                                        }
-                                        allAnnotations = currentAllAnnotations
-
-                                        redoStack.add(action)
-                                    }
-
-                                    is HistoryAction.AddMany -> {
-                                        val pageIndex = action.pageIndex
-                                        val ids = action.annotations.map { it.id }.toSet()
-                                        val pageAnnotations =
-                                            allAnnotations[pageIndex] ?: emptyList()
-                                        allAnnotations = allAnnotations + (
-                                            pageIndex to pageAnnotations.filterNot { it.id in ids }
-                                            )
-                                        redoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Transform -> {
-                                        allAnnotations = allAnnotations + (
-                                            action.pageIndex to restorePdfAnnotationsById(
-                                                allAnnotations[action.pageIndex] ?: emptyList(),
-                                                action.before,
-                                            )
-                                            )
-                                        redoStack.add(action)
-                                    }
-
-                                    is HistoryAction.StyleChange -> {
-                                        allAnnotations = allAnnotations + (
-                                            action.pageIndex to restorePdfAnnotationsById(
-                                                allAnnotations[action.pageIndex] ?: emptyList(),
-                                                action.before,
-                                            )
-                                            )
-                                        redoStack.add(action)
-                                    }
-                                }
-                                // Undo is a real edit, so the undone strokes leave
-                                // the sidecar right now, and any the sidecar still
-                                // carries get a tombstone: without one the next
-                                // merge restores them on reopen.
-                                surfaceState.persistInkAnnotationsNow(
-                                    allAnnotations,
-                                    removedPdfAnnotations(annotationsBeforeUndo, allAnnotations),
-                                    "undo",
-                                )
-                            }
-                        },
-                        onRedo = {
-                            if (redoStack.isNotEmpty()) {
-                                val action = redoStack.removeAt(redoStack.lastIndex)
-                                val annotationsBeforeRedo = allAnnotations
-                                when (action) {
-                                    is HistoryAction.Add -> {
-                                        val pageIndex = action.pageIndex
-                                        val annotation = action.annotation
-                                        val pageAnnotations =
-                                            allAnnotations[pageIndex] ?: emptyList()
-
-                                        val newForPage = pageAnnotations + annotation
-                                        allAnnotations =
-                                            allAnnotations + (pageIndex to newForPage)
-
-                                        undoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Erase -> {
-                                        allAnnotations = action.erasure.redo(allAnnotations)
-                                        undoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Remove -> {
-                                        var currentAllAnnotations = allAnnotations
-                                        action.items.forEach { (pageIndex, annotations) ->
-                                            val pageList =
-                                                currentAllAnnotations[pageIndex]
-                                                    ?: emptyList()
-                                            val newForPage =
-                                                pageList - annotations.toSet()
-                                            currentAllAnnotations =
-                                                currentAllAnnotations + (pageIndex to newForPage)
-                                        }
-                                        allAnnotations = currentAllAnnotations
-
-                                        undoStack.add(action)
-                                    }
-
-                                    is HistoryAction.AddMany -> {
-                                        val pageIndex = action.pageIndex
-                                        allAnnotations = allAnnotations + (
-                                            pageIndex to (
-                                                (allAnnotations[pageIndex] ?: emptyList()) +
-                                                    action.annotations
-                                                )
-                                            )
-                                        undoStack.add(action)
-                                    }
-
-                                    is HistoryAction.Transform -> {
-                                        allAnnotations = allAnnotations + (
-                                            action.pageIndex to restorePdfAnnotationsById(
-                                                allAnnotations[action.pageIndex] ?: emptyList(),
-                                                action.after,
-                                            )
-                                            )
-                                        undoStack.add(action)
-                                    }
-
-                                    is HistoryAction.StyleChange -> {
-                                        allAnnotations = allAnnotations + (
-                                            action.pageIndex to restorePdfAnnotationsById(
-                                                allAnnotations[action.pageIndex] ?: emptyList(),
-                                                action.after,
-                                            )
-                                            )
-                                        undoStack.add(action)
-                                    }
-                                }
-                                // A redo restores strokes, except when it redoes a
-                                // removal: those have to leave the file too.
-                                surfaceState.persistInkAnnotationsNow(
-                                    allAnnotations,
-                                    removedPdfAnnotations(annotationsBeforeRedo, allAnnotations),
-                                    "redo",
-                                )
-                            }
-                        },
-                        onClose = {
-                            pdfRichLayoutDiag("exit.path=dockClose source=onClose")
-                            richTextController?.clearSelection()
-                            inkSelection = PdfInkSelection()
-                            isEditMode = false
-                            isDockMinimized = false
-                            showBars = true
-                        },
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty(),
-                        isSticky = isSticky,
-                        modifier = Modifier
-                            .then(widthModifier)
-                            .then(paddingModifier),
-                        isMinimized = isDockMinimized,
-                        onToggleMinimize = {
-                            isDockMinimized = !isDockMinimized
-                            if (isDockMinimized) showToolSettings = false
-                        },
-                        dockLocation = if (isDockDragging) DockLocation.FLOATING else dockLocation,
-                    )
-                }
-                }
-            }
+    override fun changeSettings(settings: WritingSettings) {
+        sounds.change(settings.soundsOn, settings.volume)
+        if (settings.fingersWrite == surfaceState.isStylusOnlyMode.value) surfaceState.letFingersWrite(settings.fingersWrite)
+        if (settings.pressure != surfaceState.toolSettings.getPressureSensitivity()) {
+            repository.updatePressureSensitivity(settings.pressure)
         }
     }
 }
@@ -10894,15 +10039,13 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showTtsSettingsSheet by surfaceState.showTtsSettingsSheet
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !isEditMode
+        val showStandardBars = showBars && !surfaceState.isTextToolInUse
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isAutoPagingForTts by surfaceState.isAutoPagingForTts
         var dockLocation by surfaceState.dockLocation
-        val isDockDragging by surfaceState.isDockDragging
         // Pen dock offset (the pen dock UI lives in
         // PdfViewerChromeBottomAndEditing, but overlap resolution needs its
         // slot here when the text bar lands).
-        var dockOffset by surfaceState.dockOffset
         var textDockLocation by surfaceState.textDockLocation
         var textDockOffset by surfaceState.textDockOffset
         var isTextDockDragging by surfaceState.isTextDockDragging
@@ -10962,7 +10105,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         visible = showScrollToTtsFab,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = if (showBars) 56.dp + 16.dp else 16.dp),
+            .padding(bottom = (if (showBars) 56.dp + 16.dp else 16.dp) + surfaceState.trayRoom.overlays.dp),
         enter = fadeIn(),
         exit = fadeOut()
     ) {
@@ -11015,14 +10158,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
 
     if (showTextDock && richTextController != null) {
 
-        val bottomPadding = pdfTextDockRestingBottomPadding(
-            isImeVisible = isImeVisible,
-            dockLocation = dockLocation,
-            isDockMinimized = isDockMinimized,
-        )
-        // A top-docked text bar stacks below a top-docked pen dock, mirroring
-        // how the bottom-docked bar clears the pen dock via bottomPadding.
-        val topPadding = (if (dockLocation == DockLocation.TOP && !isDockDragging) PdfMainDockHeight else 0.dp) +
+        // Clears the pen tray, on whichever edge it is.
+        val bottomPadding = if (isImeVisible) 0.dp else 16.dp + surfaceState.trayRoom.bottom.dp
+        val topPadding = surfaceState.trayRoom.top.dp +
             (if (systemUiMode == SystemUiMode.DEFAULT) statusBarHeightDp else 0.dp)
         val popupsBelowBar = isPdfTextDockTopAnchored(textDockLocation, isTextDockDragging)
         val isTextStickyBottom = textDockLocation == DockLocation.BOTTOM && !isTextDockDragging
@@ -11371,7 +10509,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                             edgeTopPx = textStatusTopPx,
                                             edgeBottomPx = boxMaxHeightFloat - textNavBottomPx,
                                             gapPx = textDockOverlapGapPx,
-                                            other = surfaceState.annotationDockMeasuredRect,
+                                            other = null,
                                         ),
                                     )
                                 }
@@ -11383,59 +10521,13 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         ownHeightPx = size.height.toFloat(),
                                         rootWidthPx = boxMaxWidthFloat,
                                         gapPx = textDockOverlapGapPx,
-                                        sideWheel = surfaceState.annotationDockMeasuredRect
-                                            ?.takeIf {
-                                                isSharedPdfAnnotationDockSide(dockLocation) &&
-                                                    !isDockDragging
-                                            },
+                                        sideWheel = null,
                                     ),
                                     textDockOffset.y.coerceIn(0f, boxMaxHeightFloat - textDockHeightPx),
                                 )
                             }
                             glideTextToDocked(docked)
                             saveTextDockState(context, textDockLocation, textDockOffset)
-                            // A full-width bar cannot shift sideways, so a
-                            // side-hugging pen wheel slides clear of the
-                            // landed bar instead (with a glide).
-                            if ((target == DockLocation.TOP || target == DockLocation.BOTTOM) &&
-                                isSharedPdfAnnotationDockSide(dockLocation) && !isDockDragging
-                            ) {
-                                val topPadPx = with(currentDensity) { topPadding.toPx() }
-                                val bottomPadPx = with(currentDensity) { bottomPadding.toPx() }
-                                val barFromY = if (target == DockLocation.TOP) {
-                                    0f
-                                } else {
-                                    boxMaxHeightFloat - navBarHeight.toFloat() - bottomPadPx - textDockHeightPx
-                                }
-                                val barToY = if (target == DockLocation.TOP) {
-                                    topPadPx + textDockHeightPx
-                                } else {
-                                    boxMaxHeightFloat
-                                }
-                                val clearedY = resolveSharedPdfSideWheelClearOfBarBand(
-                                    wheelY = dockOffset.y,
-                                    // Both wheels share the same geometry.
-                                    wheelHeightPx = textWheelHeightPx,
-                                    edgeTopPx = textStatusTopPx,
-                                    edgeBottomPx = boxMaxHeightFloat - textNavBottomPx,
-                                    gapPx = textDockOverlapGapPx,
-                                    barFromYPx = barFromY,
-                                    barToYPx = barToY,
-                                )
-                                if (clearedY != dockOffset.y) {
-                                    launchSharedPdfDockGlide(
-                                        scope = coroutineScope,
-                                        glide = surfaceState.annotationDockGlide,
-                                        current = dockOffset,
-                                        docked = Offset(
-                                            textSideSlotX(dockLocation),
-                                            clearedY,
-                                        ),
-                                        setOffset = { dockOffset = it },
-                                    )
-                                    saveDockState(context, dockLocation, dockOffset)
-                                }
-                            }
                         }
 
                         val onDrag: (
@@ -11694,12 +10786,12 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
 
     val effectiveNavBarPaddingForOverlays = if (systemUiMode == SystemUiMode.DEFAULT || (systemUiMode == SystemUiMode.SYNC && showStandardBars)) with(density) { navBarHeight.toDp() } else 0.dp
     val autoScrollPadding = rememberAnimatedDpState(
-        targetValue = if (showBottomBar) (56.dp + 16.dp + effectiveNavBarPaddingForOverlays) else (16.dp + effectiveNavBarPaddingForOverlays),
+        targetValue = (if (showBottomBar) 56.dp else 0.dp) + 16.dp + effectiveNavBarPaddingForOverlays + surfaceState.trayRoom.overlays.dp,
         durationMillis = 200,
     )
 
     val ttsOverlayPadding = rememberAnimatedDpState(
-        targetValue = if (showBottomBar) (56.dp + 16.dp + effectiveNavBarPaddingForOverlays) else (16.dp + effectiveNavBarPaddingForOverlays),
+        targetValue = (if (showBottomBar) 56.dp else 0.dp) + 16.dp + effectiveNavBarPaddingForOverlays + surfaceState.trayRoom.overlays.dp,
         durationMillis = 200,
     )
 
@@ -11950,10 +11042,8 @@ private fun PdfViewerPaginationPage(
     val currentStrokeColor = surfaceState.currentStrokeColor
     val currentStrokeWidth = surfaceState.currentStrokeWidth
     val currentEraserStrokeWidth = surfaceState.currentEraserStrokeWidth
-    val erasedAnnotationsFromStroke = surfaceState.erasedAnnotationsFromStroke
     var pageAspectRatios by surfaceState.pageAspectRatios
     var allAnnotations by surfaceState.allAnnotations
-    var lastEraserPoint by surfaceState.lastEraserPoint
     val currentIsHighlighter = surfaceState.currentIsHighlighter
     val currentSnapEnabled = surfaceState.currentSnapEnabled
     var showToolSettings by surfaceState.showToolSettings
@@ -11992,7 +11082,6 @@ private fun PdfViewerPaginationPage(
     val animatePaginationToDisplayPage = surfaceState.animatePaginationToDisplayPage
     val currentPaginationDisplayPage = surfaceState.currentPaginationDisplayPage
     val detectSpeechBubblesForPage = surfaceState.detectSpeechBubblesForPage
-    val isAnnotationHit = surfaceState.isAnnotationHit
     val onPaginationPreSingleTap: (Offset) -> Boolean = { tapOffset ->
         if (surfaceState.activeTextSelectionPages.isNotEmpty()) {
             surfaceState.activeTextSelectionPages.clear()
@@ -12312,7 +11401,7 @@ private fun PdfViewerPaginationPage(
                                 // fingers that draw, belong to the pages.
                                 if (down.type.isPdfPen || (
                                         isDrawingActive &&
-                                            !surfaceState.penInputPolicy.fingersNavigate(isStylusOnlyMode)
+                                            !surfaceState.penInputPolicy.fingersNavigate(surfaceState.fingersOnlyRead)
                                         )
                                 ) {
                                     return@awaitEachGesture
@@ -12699,33 +11788,31 @@ private fun PdfViewerPaginationPage(
     @Suppress("ControlFlowWithEmptyBody") val onDrawStartPagination =
         remember(pageIndex) {
             { point: PdfPoint, isEraserOverride: Boolean ->
-                if (showToolSettings) {
-                    showToolSettings = false
+                // The stroke that closes a panel is a stroke all the same.
+                showToolSettings = false
+                val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
+                if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
+                } else if (effectiveTool == InkType.ERASER) {
+                    surfaceState.startErasing()
+                    val eraserStrokeWidth = resolveEraserStrokeWidth(
+                        isEraserOverride,
+                        currentStrokeWidthState,
+                        currentEraserStrokeWidthState
+                    )
+                    surfaceState.eraseInk(
+                        pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                    )
                 } else {
-                    val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
-                    if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
-                    } else if (effectiveTool == InkType.ERASER) {
-                        surfaceState.startErasing()
-                        val eraserStrokeWidth = resolveEraserStrokeWidth(
-                            isEraserOverride,
-                            currentStrokeWidthState,
-                            currentEraserStrokeWidthState
-                        )
-                        surfaceState.eraseInk(
-                            pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
-                        )
-                    } else {
-                        val pointWithTime = point.copy(
-                            timestamp = System.currentTimeMillis()
-                        )
-                        drawingState.onDrawStart(
-                            pageIndex,
-                            pointWithTime,
-                            effectiveTool,
-                            currentStrokeColorState,
-                            currentStrokeWidthState
-                        )
-                    }
+                    val pointWithTime = point.copy(
+                        timestamp = System.currentTimeMillis()
+                    )
+                    drawingState.onDrawStart(
+                        pageIndex,
+                        pointWithTime,
+                        effectiveTool,
+                        currentStrokeColorState,
+                        currentStrokeWidthState
+                    )
                 }
             }
         }
@@ -12980,7 +12067,7 @@ private fun PdfViewerPaginationPage(
             }
         },
         richTextController = richTextController,
-        isStylusOnlyMode = isStylusOnlyMode,
+        isStylusOnlyMode = surfaceState.fingersOnlyRead,
         penInputPolicy = surfaceState.penInputPolicy,
         stylusButtonHovering = stylusButtonHovering,
         isAutoScrollPlaying = isAutoScrollPlaying,
@@ -13216,6 +12303,9 @@ private fun PdfViewerReaderSurface(
                             while (true) {
                                 val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 event.changes.forEach { change ->
+                                    if (change.pressed && (change.type.isPdfPen || !surfaceState.fingersOnlyRead)) {
+                                        surfaceState.tray.onPointerAt(change.position)
+                                    }
                                     if (change.type == androidx.compose.ui.input.pointer.PointerType.Stylus ||
                                         change.type == androidx.compose.ui.input.pointer.PointerType.Eraser) {
                                         val buttons = event.buttons
