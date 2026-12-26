@@ -4,6 +4,7 @@ import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.shared.pdf.PdfPageBounds
 import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfEraserSweep
+import com.aryan.reader.shared.pdf.SharedPdfTape
 import com.aryan.reader.shared.pdf.pdfInkPointsBounds
 import com.aryan.reader.shared.pdf.sharedPdfEraserReach
 import com.aryan.reader.shared.pdf.sharedPdfInkPiecesOutside
@@ -135,7 +136,9 @@ internal class PdfInkEraser {
         }
         // Twice the width, as some pens draw wider than the width they are set to.
         if (!sweep.mayTouch(box, annotation.strokeWidth * 2f)) return null
-        val inParts = mode != SharedPdfEraserMode.STROKE && annotation.type == AnnotationType.INK
+        // Tape hides an answer as one strip; half of it would be a plain pen stroke.
+        val inParts = mode != SharedPdfEraserMode.STROKE && annotation.type == AnnotationType.INK &&
+            !SharedPdfTape.isTape(annotation.id)
         val reach = if (inParts) sharedPdfEraserReach(tool, annotation.strokeWidth) else annotation.strokeWidth / 2f
         val hits = sweep.hits(annotation.points, PdfPointReader, reach)
         if (hits.isEmpty()) return null

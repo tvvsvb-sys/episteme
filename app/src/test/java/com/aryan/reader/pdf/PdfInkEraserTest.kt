@@ -15,7 +15,7 @@ class PdfInkEraserTest {
 
     private fun line(id: String, y: Float, type: InkType = InkType.PEN, page: Int = 0) = PdfAnnotation(
         type = AnnotationType.INK, inkType = type, pageIndex = page,
-        points = List(41) { PdfPoint(0.1f + it * 0.02f, y, 1_000L + it * 8) },
+        points = List(41) { PdfPoint((10 + it * 2) / 100f, y, 1_000L + it * 8) },
         color = Color.Black, strokeWidth = 0.008f, id = id,
     )
 
@@ -80,6 +80,12 @@ class PdfInkEraserTest {
         val erased = page.rub(0.4f, mode = SharedPdfEraserMode.STROKE)
         assertEquals(listOf(far), erased.getValue(0))
         assertTrue(requireNotNull(eraser.finish(erased)).pieces.isEmpty())
+    }
+
+    @Test
+    fun `tape comes off as a whole`() {
+        eraser.start()
+        assertEquals(listOf(far), mapOf(0 to listOf(line("tape-1", 0.5f), far)).rub(0.4f).getValue(0))
     }
 
     @Test
