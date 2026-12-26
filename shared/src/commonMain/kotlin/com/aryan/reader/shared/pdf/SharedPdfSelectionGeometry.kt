@@ -340,6 +340,13 @@ fun pdfIsStrokeTouchedByPolyline(
     return false
 }
 
+/** Distance as seen on screen, in page widths. */
+internal fun pdfVisualDistance(a: PdfPagePoint, b: PdfPagePoint, pageAspectRatio: Float): Float {
+    val dx = b.x - a.x
+    val dy = (b.y - a.y) / pageAspectRatio
+    return sqrt(dx * dx + dy * dy)
+}
+
 /** Squared distance from point ([px], [py]) to segment a-b (aspect-corrected y via caller). */
 fun pdfDistSqToSegment(
     px: Float,
