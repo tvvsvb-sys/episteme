@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -39,13 +40,16 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.pdf.InkType
+import com.aryan.reader.ui.theme.EpistemeColors
 
 /** The pens are drawn point up in a box this wide; the barrel runs out of its bottom. */
 internal const val PEN_ART_WIDTH = 40f
 internal const val PEN_ART_HEIGHT = 84f
 
 /** What a pen shows of its settings, and the colour for outlines on the current panel. */
-internal data class PenArtColors(val ink: Color, val tipWidth: Float, val outline: Color)
+internal data class PenArtColors(val ink: Color, val tipWidth: Float, val panel: EpistemeColors) {
+    val outline: Color get() = panel.ink
+}
 
 private class ArtLayer(
     data: String,
@@ -65,6 +69,13 @@ private val outlineColor: (PenArtColors) -> Color = { it.outline }
 private fun fixed(argb: Long, alpha: Float = 1f): (PenArtColors) -> Color {
     val color = Color(argb).copy(alpha = alpha)
     return { color }
+}
+
+/** Nearly black parts, lighter on a dark panel so that they do not vanish into it. */
+private fun darkPart(argb: Long): (PenArtColors) -> Color {
+    val color = Color(argb)
+    val lighter = lerp(color, Color(0xFFDDE8E2), 0.42f)
+    return { if (it.panel.isDark) lighter else color }
 }
 
 private fun shade(alpha: Float) = fixed(0xFF000000, alpha)
@@ -90,7 +101,7 @@ private fun widthBand(x: Float, w: Float, y: Float = 35f) = listOf(
 )
 
 private fun highlighterBarrel(corner: Float, bandY: Float) =
-    listOf(ArtLayer("M12 19h16l3 11H9z", color = fixed(0xFF3C4742))) +
+    listOf(ArtLayer("M12 19h16l3 11H9z", color = darkPart(0xFF3C4742))) +
         barrel(7f, 30f, 26f, 60f, corner) { lerp(Color.White, it.ink, 0.86f) } + widthBand(7f, 26f, bandY)
 
 private val ballpoint = listOf(
@@ -112,7 +123,7 @@ private val fountain = listOf(
     ArtLayer("M20 5v14", ArtStroke({ 1.1f }, StrokeCap.Butt), fixed(0xFF54471F)),
     ArtLayer("M18 20.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z", color = fixed(0xFF54471F)),
     ArtLayer("M18.7 6.4 20 2l1.3 4.4z", color = inkColor),
-) + barrel(13f, 32f, 14f, 10f, color = fixed(0xFF24322C)) + barrel(11f, 42f, 18f, 48f, color = inkColor) + widthBand(11f, 18f, 38f)
+) + barrel(13f, 32f, 14f, 10f, color = darkPart(0xFF24322C)) + barrel(11f, 42f, 18f, 48f, color = inkColor) + widthBand(11f, 18f, 38f)
 
 private val calligraphy = listOf(
     ArtLayer("M12 4.5 28 2.5 26 24 24 32H16l-2-8z", color = fixed(0xFFB9C3BE)),
@@ -142,7 +153,7 @@ private val pencil = listOf(
 private val marker = listOf(
     ArtLayer("M15 10c0-8 10-8 10 0v9H15z", color = inkColor),
     ArtLayer("M22 4.6c2 .8 3 2.6 3 5.4v9h-3z", color = shade(0.18f)),
-    ArtLayer("M12 19h16l2 11H10z", color = fixed(0xFF2C3531)),
+    ArtLayer("M12 19h16l2 11H10z", color = darkPart(0xFF2C3531)),
 ) + barrel(8f, 30f, 24f, 60f, 4f, inkColor) + widthBand(8f, 24f)
 
 private val flatHighlighter = listOf(
@@ -206,11 +217,21 @@ internal fun DrawScope.drawPenArt(tool: InkType, colors: PenArtColors, topLeft: 
     translate(topLeft.x + inset.x, topLeft.y + inset.y) {
         scale(factor, factor, Offset.Zero) {
             clipRect(0f, 0f, PEN_ART_WIDTH, PEN_ART_HEIGHT) {
+                if (colors.panel.isDark) drawLightEdge(tool.artwork)
                 tool.artwork.forEach { drawArtLayer(it, colors) }
             }
         }
     }
 }
+
+/** Under the pen, so that only the outside of it shows: keeps black pens apart from a dark panel. */
+private fun DrawScope.drawLightEdge(layers: List<ArtLayer>) {
+    layers.forEach { layer ->
+        if (layer.stroke == null) drawPath(layer.path, darkPanelEdge, style = Stroke(1.6f, join = StrokeJoin.Round))
+    }
+}
+
+private val darkPanelEdge = Color(0xFF93A39B)
 
 private fun DrawScope.drawArtLayer(layer: ArtLayer, colors: PenArtColors) {
     val stroke = layer.stroke
@@ -248,7 +269,7 @@ internal fun DrawScope.drawTrayTool(
         }
     }
     if (isLetter) {
-        drawPenArt(tool, colors, Offset(left + 5.dp.toPx(), center.y - 26.dp.toPx()), Size(38.dp.toPx(), 80.dp.toPx()))
+        drawPenArt(tool, colors, Offset(left + 5.dp.toPx(), center.y - 21.dp.toPx()), Size(38.dp.toPx(), 80.dp.toPx()))
     }
 }
 

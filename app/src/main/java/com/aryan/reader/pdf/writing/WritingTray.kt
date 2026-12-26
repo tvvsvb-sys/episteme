@@ -105,6 +105,7 @@ internal fun WritingTray(
                 trayGeometry(space, model.edge, tools, model.favourites.size)
             }
             val glide = rememberTrayGlide(geometry, space)
+            SideEffect { glide.lead = TrayItem.Tool(model.tool) }
             val shyness = rememberShyness(state)
             val fold = rememberFold(model.isFolded)
             TrackOccupiedArea(state, geometry, space, model.isFolded)
@@ -218,7 +219,7 @@ private fun TrayBody(
             Box(Modifier.layoutId(TrayBackground).blockTouches(takesTouch))
             geometry.slots.keys.forEach { item ->
                 key(item) {
-                    Box(Modifier.layoutId(item)) {
+                    Box(Modifier.layoutId(item).graphicsLayer { alpha = glide.now().alphaOf(item) }) {
                         TrayItemContent(item, model, actions, state, space, glide, takesTouch)
                     }
                 }
@@ -336,7 +337,7 @@ private fun TrayItemContent(
             WritingIcon.SETTINGS, R.string.writing_settings, takesTouch, isOpen = state.panel == WritingPanel.SETTINGS,
         ) { state.toggle(WritingPanel.SETTINGS) }
         TrayItem.Grip -> TrayGrip(actions, state, space, glide, takesTouch)
-        TrayItem.Fold -> TrayButton(WritingIcon.FOLD, R.string.writing_tray_fold, takesTouch, turn = { glide.now().turn }) {
+        TrayItem.Fold -> TrayButton(WritingIcon.FOLD, R.string.writing_tray_fold, takesTouch, turn = { glide.now().pose.turn }) {
             state.panel = null
             actions.fold(true)
         }
@@ -390,7 +391,7 @@ private fun TrayTool(tool: InkType, model: WritingTrayModel, glide: TrayGlide, t
         if (tool == model.tool) 1f else 0f, EpistemeDesign.motion.spring(EpistemeMotion.PenRise), label = "rise",
     )
     val look = model.looks.getValue(tool)
-    val art = PenArtColors(look.color.copy(alpha = 1f), bandLineWidth(tool, look), colors.ink)
+    val art = PenArtColors(look.color.copy(alpha = 1f), bandLineWidth(tool, look), colors)
     Canvas(
         Modifier
             .fillMaxSize()
@@ -401,7 +402,8 @@ private fun TrayTool(tool: InkType, model: WritingTrayModel, glide: TrayGlide, t
             .then(if (takesTouch) Modifier.softClick(14.dp, onClick = onClick) else Modifier),
     ) {
         val shown = glide.now()
-        drawTrayTool(tool, art, colors.accent, rise.value, shown.turn, shown.side)
+        val pose = shown.poseOf(TrayItem.Tool(tool))
+        drawTrayTool(tool, art, colors.accent, rise.value, pose.turn, pose.side)
     }
 }
 
@@ -443,7 +445,7 @@ private fun TrayGrip(
                     }
                 }
             ),
-        turn = { if (glide.now().side > 0.5f) 90f else 0f },
+        turn = { if (glide.now().pose.side > 0.5f) 90f else 0f },
     ) { currentActions.fold(true) }
 }
 
@@ -473,7 +475,7 @@ private fun PenButton(
 ) {
     val colors = EpistemeDesign.colors
     val description = stringResource(R.string.writing_tray_show)
-    val art = PenArtColors(model.look.color.copy(alpha = 1f), bandLineWidth(model.tool, model.look), colors.ink)
+    val art = PenArtColors(model.look.color.copy(alpha = 1f), bandLineWidth(model.tool, model.look), colors)
     val takesTouch = model.isFolded && !state.isAside
     Box(
         Modifier

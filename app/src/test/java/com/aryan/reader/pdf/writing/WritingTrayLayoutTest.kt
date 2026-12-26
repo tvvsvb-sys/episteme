@@ -65,7 +65,10 @@ class WritingTrayLayoutTest {
 
     @Test
     fun `every control stays inside the tray and keeps a full touch target`() {
-        for (space in listOf(tablet, portraitTablet, phone, TraySpace(360f, 640f), TraySpace(640f, 360f))) {
+        for (space in listOf(
+            tablet, portraitTablet, phone, TraySpace(360f, 640f), TraySpace(640f, 360f),
+            TraySpace(1280f, 800f, top = 104f, bottom = 104f), TraySpace(1280f, 800f, top = 112f, bottom = 104f),
+        )) {
             for (edge in TrayEdge.entries) {
                 val tools = trayTools(space.isSmall, InkType.PEN, null)
                 for (favourites in 0..8) {
@@ -85,7 +88,7 @@ class WritingTrayLayoutTest {
                             assertThat(a.deflate(0.01f).overlaps(b.deflate(0.01f))).isFalse()
                         }
                     }
-                    assertWithin("tray on screen $space $edge $favourites ${tray.bounds}", tray.bounds, Rect(0f, 0f, space.width, space.height))
+                    assertWithin("tray on screen $space $edge $favourites ${tray.bounds}", tray.bounds, Rect(0f, space.top, space.width, space.height - space.bottom))
                 }
             }
         }

@@ -296,7 +296,7 @@ private fun AllPens(model: WritingTrayModel, columns: Int, onPick: (InkType) -> 
 @Composable
 private fun ShelfPen(pen: InkType, look: ToolLook, isSelected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = EpistemeDesign.colors
-    val art = PenArtColors(look.color.copy(alpha = 1f), bandLineWidth(pen, look), colors.ink)
+    val art = PenArtColors(look.color.copy(alpha = 1f), bandLineWidth(pen, look), colors)
     val border = if (isSelected) Modifier.border(3.dp, colors.accent, EpistemeShapes.card) else Modifier
     Column(
         modifier

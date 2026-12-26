@@ -41,22 +41,47 @@ class TrayGlideTest {
     }
 
     @Test
-    fun `pens never turn more than half a circle`() {
+    fun `the tool in hand never turns more than half a circle and never fades`() {
+        val pen = TrayItem.Tool(InkType.PEN)
         for (a in TrayEdge.entries) for (b in TrayEdge.entries) {
-            val from = at(a)
-            val turned = trayBetween(from, at(b), 0.999f).turn - from.turn
-            assertThat(turned).isWithin(180.001f).of(0f)
+            val from = trayGeometry(space, a, tools, 3).shown(pen)
+            val to = trayGeometry(space, b, tools, 3).shown(pen)
+            val almost = trayBetween(from, to, 0.999f)
+            assertThat(almost.poseOf(pen).turn - from.poseOf(pen).turn).isWithin(180.001f).of(0f)
+            for (step in 0..20) assertThat(trayBetween(from, to, step / 20f).alphaOf(pen)).isEqualTo(1f)
+        }
+    }
+
+    @Test
+    fun `buttons never pass over each other while they can be seen`() {
+        for (space in listOf(space, TraySpace(411f, 891f))) {
+            val tools = trayTools(space.isSmall, InkType.PEN, null)
+            for (a in TrayEdge.entries) for (b in TrayEdge.entries) for (step in 0..50) {
+                val shown = trayBetween(
+                    trayGeometry(space, a, tools, 3).shown(), trayGeometry(space, b, tools, 3).shown(), step / 50f,
+                )
+                if (shown.othersAlpha < 0.3f) continue
+                val tray = shown.centers.filterKeys { it is TrayItem.Tool }.values.toList()
+                tray.forEachIndexed { i, one ->
+                    tray.drop(i + 1).forEach { assertThat((one - it).getDistance()).isAtLeast(26f) }
+                }
+            }
         }
     }
 
     @Test
     fun `turning back halfway continues from where the tray is`() {
-        val halfway = trayBetween(at(TrayEdge.BOTTOM), at(TrayEdge.RIGHT), 0.4f)
+        for (progress in listOf(0.2f, 0.4f, 0.7f, 0.95f)) {
+            val halfway = trayBetween(at(TrayEdge.BOTTOM), at(TrayEdge.RIGHT), progress)
 
-        val back = trayBetween(halfway, at(TrayEdge.BOTTOM), 0f)
+            val back = trayBetween(halfway, at(TrayEdge.BOTTOM), 0f)
 
-        assertThat(back.bounds).isEqualTo(halfway.bounds)
-        assertThat(back.centers).isEqualTo(halfway.centers)
+            assertThat(back.bounds).isEqualTo(halfway.bounds)
+            assertThat(back.othersAlpha).isWithin(0.0001f).of(halfway.othersAlpha)
+            back.centers.forEach { (item, center) ->
+                assertThat((center - halfway.centers.getValue(item)).getDistance()).isLessThan(0.01f)
+            }
+        }
     }
 
     @Test
