@@ -196,6 +196,8 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The writing tray is rendered to pictures in a unit test, which needs its strings.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "4g"
             it.jvmArgs("-Xss2m")
@@ -613,6 +615,8 @@ dependencies {
     testImplementation("org.json:json:20251224")
     testImplementation("org.robolectric:robolectric:4.16.1")
     testImplementation("org.slf4j:slf4j-nop:2.0.17")
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
 }
 
 spotless {
