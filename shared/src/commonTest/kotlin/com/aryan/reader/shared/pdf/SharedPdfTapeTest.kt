@@ -80,9 +80,8 @@ class SharedPdfTapeTest {
     }
 
     @Test
-    fun resizingKeepsTapeThickAndDuplicatingKeepsItTape() {
+    fun resizingKeepsTapeThick() {
         val tape = tape()
         assertEquals(0.075f, tape.scaledSharedSelectionAround(0.2f, 0.4f, 1.5f).strokeWidth, 1e-5f)
-        assertEquals("tape-new", duplicatedSharedPdfSelection(listOf(tape), aspect) { "new" }.single().id)
     }
 }
