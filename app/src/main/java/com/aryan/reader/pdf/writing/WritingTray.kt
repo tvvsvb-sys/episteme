@@ -100,7 +100,7 @@ internal fun WritingTray(
             val space = TraySpace(maxWidth.value, maxHeight.value, topInset.value, bottomInset.value)
             val guest = trayGuest(space.isSmall, model.tool, state.guest)
             SideEffect { state.guest = guest }
-            val tools = trayTools(space.isSmall, model.tool, guest)
+            val tools = trayTools(space.isSmall, model.tool, guest, model.hiddenTools)
             val geometry = remember(space, model.edge, tools, model.favourites.size) {
                 trayGeometry(space, model.edge, tools, model.favourites.size)
             }

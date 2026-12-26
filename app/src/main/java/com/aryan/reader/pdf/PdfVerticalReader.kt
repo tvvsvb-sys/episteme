@@ -3870,7 +3870,8 @@ internal fun PdfVerticalReader(
                 val xShift = (((screenLeft + screenRight) / 2f) - halfScreen)
                     .coerceIn(-maxShift, maxShift)
                 val topMin = headerHeightPx + edgeMarginPx
-                val topMax = (screenHeight - editBarSizePx.height - edgeMarginPx)
+                // The bars and the pen tray take the bottom.
+                val topMax = (screenHeight - bottomContentPaddingPx - editBarSizePx.height - edgeMarginPx)
                     .coerceAtLeast(topMin)
                 val barTopY = preferredTopY.coerceIn(topMin, topMax)
                 Box(modifier = Modifier.fillMaxSize()) {

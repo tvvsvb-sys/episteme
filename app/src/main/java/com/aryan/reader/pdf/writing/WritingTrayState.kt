@@ -44,6 +44,7 @@ internal data class WritingTrayModel(
     val eraserMode: SharedPdfEraserMode = SharedPdfEraserMode.PART,
     val keepsHighlighterStraight: Boolean = false,
     val settings: WritingSettings = WritingSettings(),
+    val hiddenTools: Set<InkType> = emptySet(),
 ) {
     val look: ToolLook get() = looks.getValue(tool)
 }

@@ -9866,6 +9866,13 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
     LaunchedEffect(surfaceState.drawingState) {
         snapshotFlow { surfaceState.drawingState.isStrokeInProgress }.collect { surfaceState.tray.onStrokeActive(it) }
     }
+    // The lasso only works while scrolling through the document.
+    LaunchedEffect(surfaceState.displayMode.value) {
+        val isPageView = surfaceState.displayMode.value == DisplayMode.PAGINATION
+        if (isPageView && surfaceState.isEditMode.value && surfaceState.selectedTool.value == InkType.SELECT) {
+            surfaceState.pickWritingTool(surfaceState.lastPenTool)
+        }
+    }
     val canWrite = surfaceState.ownsPaneGlobals && surfaceState.pdfDocument.value != null &&
         surfaceState.errorMessage.value == null
     // Something else fills the screen, or moves the page by itself.
@@ -9935,6 +9942,7 @@ private fun pdfTrayModel(surfaceState: PdfViewerSurfaceState, sounds: PdfWriting
             fingersWrite = !surfaceState.isStylusOnlyMode.value,
             pressure = tools.getPressureSensitivity(),
         ),
+        hiddenTools = if (surfaceState.displayMode.value == DisplayMode.PAGINATION) setOf(InkType.SELECT) else emptySet(),
     )
 }
 

@@ -140,6 +140,13 @@ class WritingTrayLayoutTest {
     }
 
     @Test
+    fun `a tool that does not work in this view is left out`() {
+        val tools = trayTools(isSmall = false, active = InkType.PEN, guest = null, hidden = setOf(InkType.SELECT))
+
+        assertThat(tools).isEqualTo(tabletTools - InkType.SELECT)
+    }
+
+    @Test
     fun `tray holds the default pens`() {
         assertThat(tabletTools).containsExactly(
             InkType.PEN, InkType.FOUNTAIN_PEN, InkType.BRUSH, InkType.PENCIL, InkType.HIGHLIGHTER,

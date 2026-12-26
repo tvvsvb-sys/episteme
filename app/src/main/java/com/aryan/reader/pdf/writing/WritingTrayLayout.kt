@@ -134,8 +134,14 @@ internal fun trayGuest(isSmall: Boolean, active: InkType, guest: InkType?): InkT
     }
 }
 
-internal fun trayTools(isSmall: Boolean, active: InkType, guest: InkType?): List<InkType> {
-    val shown = (if (isSmall) phoneTools else tabletTools) + trayGuest(isSmall, active, guest)
+/** [hidden] tools do not work in the current view of the document. */
+internal fun trayTools(
+    isSmall: Boolean,
+    active: InkType,
+    guest: InkType?,
+    hidden: Set<InkType> = emptySet(),
+): List<InkType> {
+    val shown = (if (isSmall) phoneTools else tabletTools) - hidden + trayGuest(isSmall, active, guest)
     return trayOrder.filter { it in shown }
 }
 
