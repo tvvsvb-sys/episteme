@@ -24,6 +24,8 @@ data class SharedPdfLegacyInkAnnotation(
     val strokeWidth: Float,
     val points: List<PdfPagePoint>,
     val note: String? = null,
+    /** Real pen name when [inkTypeName] is the older stand-in written for old app versions. */
+    val penStyleName: String? = null,
 )
 
 data class SharedPdfLegacyInkDecodeResult(
@@ -61,15 +63,16 @@ object SharedPdfLegacyInkCodec {
             put("pageIndex", JsonPrimitive(annotation.pageIndex))
             put("annotationType", JsonPrimitive(annotation.annotationTypeName))
             put("inkType", JsonPrimitive(annotation.inkTypeName))
+            annotation.penStyleName?.let { put(PDF_INK_KEY_PEN_STYLE, JsonPrimitive(it)) }
             put("color", JsonPrimitive(annotation.colorArgb))
             put("strokeWidth", JsonPrimitive(annotation.strokeWidth.toDouble()))
             annotation.note?.takeIf { it.isNotBlank() }?.let { put("note", JsonPrimitive(it)) }
             put("points", JsonArray(annotation.points.take(MAX_POINTS_PER_ANNOTATION).map { point ->
-                JsonObject(linkedMapOf(
+                JsonObject(linkedMapOf<String, JsonElement>(
                     "x" to JsonPrimitive(point.x.roundedLegacyCoordinate()),
                     "y" to JsonPrimitive(point.y.roundedLegacyCoordinate()),
                     "t" to JsonPrimitive(point.timestamp),
-                ))
+                ).apply { putPdfInkStylusFields(point) })
             }))
         })
 
@@ -115,6 +118,9 @@ object SharedPdfLegacyInkCodec {
                     x = point.number("x")?.toFloat() ?: return@mapNotNull null,
                     y = point.number("y")?.toFloat() ?: return@mapNotNull null,
                     timestamp = point.number("t")?.toLong() ?: 0L,
+                    pressure = sharedPdfInkStoredPressure(point.number(PDF_INK_KEY_PRESSURE)?.toFloat()),
+                    tilt = sharedPdfInkStoredTilt(point.number(PDF_INK_KEY_TILT)?.toFloat()),
+                    orientation = sharedPdfInkStoredOrientation(point.number(PDF_INK_KEY_ORIENTATION)?.toFloat()),
                 )
             }
             annotations.add(
@@ -127,6 +133,7 @@ object SharedPdfLegacyInkCodec {
                     strokeWidth = strokeWidth,
                     points = points,
                     note = obj.string("note"),
+                    penStyleName = obj.string(PDF_INK_KEY_PEN_STYLE),
                 )
             )
         }

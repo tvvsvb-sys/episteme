@@ -569,6 +569,10 @@ internal fun SharedPdfToolButton(
                 )
                 PdfInkTool.PEN,
                 PdfInkTool.FOUNTAIN_PEN,
+                PdfInkTool.GEL_PEN,
+                PdfInkTool.CALLIGRAPHY_PEN,
+                PdfInkTool.BRUSH,
+                PdfInkTool.MARKER,
                 PdfInkTool.PENCIL -> SharedPdfAndroidPathIcon(
                     pathData = SharedPdfAndroidPenPath,
                     tint = Color(toolColor).copy(alpha = 1f),
@@ -592,6 +596,10 @@ internal fun SharedPdfToolButton(
 @Composable
 internal fun sharedPdfToolLabel(tool: PdfInkTool): String = when (tool) {
     PdfInkTool.PEN -> readerString("content_desc_pen", "Pen")
+    PdfInkTool.GEL_PEN,
+    PdfInkTool.CALLIGRAPHY_PEN,
+    PdfInkTool.BRUSH,
+    PdfInkTool.MARKER -> readerString("content_desc_pen", "Pen")
     PdfInkTool.FOUNTAIN_PEN -> readerString("desktop_fountain_pen", "Fountain pen")
     PdfInkTool.PENCIL -> readerString("desktop_pencil", "Pencil")
     PdfInkTool.HIGHLIGHTER -> readerString("content_desc_highlighter", "Highlighter")
@@ -742,6 +750,16 @@ internal fun SharedPdfPenIcon(
             }
             PdfInkTool.HIGHLIGHTER -> drawHighlighterChiselParts(animatedBodyColor, collarRect, tipRect)
             PdfInkTool.HIGHLIGHTER_ROUND -> drawHighlighterRoundParts(animatedBodyColor, collarRect, tipRect)
+            PdfInkTool.CALLIGRAPHY_PEN -> {
+                drawMatteCylinder(animatedBodyColor, collarRect)
+                drawFountainNib(Color(0xFFCFD8DC), animatedBodyColor, tipRect)
+            }
+            PdfInkTool.BRUSH -> {
+                drawMatteCylinder(animatedBodyColor, collarRect)
+                drawBrushHead(animatedBodyColor, tipRect)
+            }
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.MARKER,
             PdfInkTool.PEN -> {
                 drawMatteCylinder(animatedBodyColor, collarRect)
                 drawMarkerHead(animatedBodyColor, tipRect)

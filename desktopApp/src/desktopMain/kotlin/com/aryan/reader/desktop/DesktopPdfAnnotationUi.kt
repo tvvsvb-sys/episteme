@@ -900,6 +900,10 @@ internal fun SharedPdfAnnotation.desktopSheetTitle(): String {
 private fun PdfInkTool.desktopLabel(): String {
     return when (this) {
         PdfInkTool.PEN -> readerString("content_desc_pen", "Pen")
+        PdfInkTool.GEL_PEN,
+        PdfInkTool.CALLIGRAPHY_PEN,
+        PdfInkTool.BRUSH,
+        PdfInkTool.MARKER -> readerString("content_desc_pen", "Pen")
         PdfInkTool.FOUNTAIN_PEN -> readerString("desktop_fountain_pen", "Fountain pen")
         PdfInkTool.PENCIL -> readerString("desktop_pencil", "Pencil")
         PdfInkTool.HIGHLIGHTER -> readerString("content_desc_highlighter", "Highlighter")

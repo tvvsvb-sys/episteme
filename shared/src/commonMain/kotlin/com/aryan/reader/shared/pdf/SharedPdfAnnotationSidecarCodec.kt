@@ -181,7 +181,11 @@ object SharedPdfAnnotationSidecarCodec {
             if (annotation.id !in mergedDeletions) mergedById[annotation.id] = annotation
         }
         second.forEach { annotation ->
-            if (annotation.id !in mergedDeletions) mergedById[annotation.id] = annotation
+            // An older app version drops pressure and pen style when it saves. If its copy
+            // wins, take them back from the copy that still has them.
+            if (annotation.id !in mergedDeletions) {
+                mergedById[annotation.id] = annotation.withPdfInkDetailFrom(mergedById[annotation.id])
+            }
         }
         val preferredBase = if (preferRemoteOnConflict) remoteCanonical else localCanonical
         val fallbackBase = if (preferRemoteOnConflict) localCanonical else remoteCanonical
@@ -312,7 +316,10 @@ object SharedPdfAnnotationSidecarCodec {
                     PdfPagePoint(
                         x = point.float("x") ?: return@mapNotNull null,
                         y = point.float("y") ?: return@mapNotNull null,
-                        timestamp = point.long("t") ?: point.long("timestamp") ?: 0L
+                        timestamp = point.long("t") ?: point.long("timestamp") ?: 0L,
+                        pressure = sharedPdfInkStoredPressure(point.float(PDF_INK_KEY_PRESSURE)),
+                        tilt = sharedPdfInkStoredTilt(point.float(PDF_INK_KEY_TILT)),
+                        orientation = sharedPdfInkStoredOrientation(point.float(PDF_INK_KEY_ORIENTATION)),
                     )
                 }
                 .orEmpty()
@@ -325,7 +332,7 @@ object SharedPdfAnnotationSidecarCodec {
                 id = obj.string("id") ?: stableAnnotationId("ink", element),
                 pageIndex = obj.int("pageIndex") ?: return@mapNotNull null,
                 kind = PdfAnnotationKind.INK,
-                tool = tool.toPdfInkTool(),
+                tool = restoredPdfInkTool(tool.toPdfInkTool(), obj.string(PDF_INK_KEY_PEN_STYLE)),
                 points = points,
                 note = obj.string("note"),
                 colorArgb = obj.int("color") ?: SharedPdfAnnotationDefaults.configFor(PdfInkTool.PEN).colorArgb,
@@ -414,7 +421,8 @@ object SharedPdfAnnotationSidecarCodec {
                             put("id", JsonPrimitive(annotation.id))
                             put("pageIndex", JsonPrimitive(annotation.pageIndex))
                             put("annotationType", JsonPrimitive("INK"))
-                            put("inkType", JsonPrimitive(annotation.tool.name))
+                            put("inkType", JsonPrimitive(annotation.tool.persistedPdfInkTool().name))
+                            annotation.tool.pdfInkPenStyleNameOrNull()?.let { put(PDF_INK_KEY_PEN_STYLE, JsonPrimitive(it)) }
                             put("color", JsonPrimitive(annotation.colorArgb))
                             put("strokeWidth", JsonPrimitive(annotation.strokeWidth.toDouble()))
                             annotation.note?.takeIf { it.isNotBlank() }?.let { put("note", JsonPrimitive(it)) }
@@ -423,11 +431,11 @@ object SharedPdfAnnotationSidecarCodec {
                                 JsonArray(
                                     annotation.points.map { point ->
                                         JsonObject(
-                                            mapOf(
+                                            linkedMapOf<String, JsonElement>(
                                                 "x" to JsonPrimitive(point.x.toDouble()),
                                                 "y" to JsonPrimitive(point.y.toDouble()),
                                                 "t" to JsonPrimitive(point.timestamp)
-                                            )
+                                            ).apply { putPdfInkStylusFields(point) }
                                         )
                                     }
                                 )

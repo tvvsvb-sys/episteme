@@ -800,6 +800,10 @@ private fun SharedPdfDockIcon(
             )
             PdfInkTool.PEN,
             PdfInkTool.FOUNTAIN_PEN,
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.CALLIGRAPHY_PEN,
+            PdfInkTool.BRUSH,
+            PdfInkTool.MARKER,
             PdfInkTool.PENCIL -> SharedPdfAndroidPathIcon(
                 pathData = SharedPdfAndroidPenPath,
                 tint = tintColor,

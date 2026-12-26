@@ -23,6 +23,10 @@ class SharedPdfInkToolMappingTest {
             PdfInkTool.ERASER,
             PdfInkTool.TEXT,
             PdfInkTool.SELECT,
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.CALLIGRAPHY_PEN,
+            PdfInkTool.BRUSH,
+            PdfInkTool.MARKER,
         )
         for (tool in tools) {
             val name = SharedPdfInkToolMapping.toAndroidInkTypeName(tool)

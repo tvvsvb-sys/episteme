@@ -34,7 +34,14 @@ fun sharedPdfIsInkDownAllowed(isStylusOnlyMode: Boolean, type: PointerType): Boo
  * stamping them on arrival collapses them onto one timestamp and destroys the
  * velocity the fountain pen and pencil renderers derive from it.
  */
-data class SharedPdfInkSample(val position: Offset, val eventTimeMillis: Long)
+data class SharedPdfInkSample(
+    val position: Offset,
+    val eventTimeMillis: Long,
+    /** Raw stylus pressure 0..1, before the sensitivity curve; unknown for finger and mouse. */
+    val pressure: Float = PDF_INK_UNKNOWN,
+    val tilt: Float = PDF_INK_UNKNOWN,
+    val orientation: Float = PDF_INK_UNKNOWN_ORIENTATION,
+)
 
 /**
  * Offset that turns a pointer event's `uptimeMillis` into the epoch
@@ -209,6 +216,10 @@ object SharedPdfInkRenderer {
                 SharedPdfInkRenderData.Fountain(path = path, color = color)
             }
             PdfInkTool.PEN,
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.CALLIGRAPHY_PEN,
+            PdfInkTool.BRUSH,
+            PdfInkTool.MARKER,
             PdfInkTool.HIGHLIGHTER,
             PdfInkTool.HIGHLIGHTER_ROUND,
             PdfInkTool.ERASER,
@@ -436,6 +447,10 @@ fun PdfInkTool.sharedPdfStrokeWidthRange(): ClosedFloatingPointRange<Float> {
         PdfInkTool.ERASER -> 0.002f..0.10f
         PdfInkTool.TEXT -> 0.01f..0.08f
         PdfInkTool.PEN,
+        PdfInkTool.GEL_PEN,
+        PdfInkTool.CALLIGRAPHY_PEN,
+        PdfInkTool.BRUSH,
+        PdfInkTool.MARKER,
         PdfInkTool.FOUNTAIN_PEN,
         PdfInkTool.PENCIL -> 0.001f..0.015f
         // SELECT never draws; share the pen range for the edit-bar slider.
