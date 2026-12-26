@@ -8086,12 +8086,14 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                             isSplitPane = surfaceState.isSplitPane,
                         )
 
-                        val currentSelectedTool by rememberUpdatedState(selectedTool)
+                        // While reading, the pen writes too; isDrawingActive is what the pages get as edit mode.
+                        val inkTool = pdfPenInkTool(isDrawingActive, selectedTool, surfaceState.lastPenTool)
+                        val currentSelectedTool by rememberUpdatedState(inkTool)
                         val currentStrokeColorState by rememberUpdatedState(
-                            currentStrokeColor
+                            if (inkTool == selectedTool) currentStrokeColor else surfaceState.toolSettings.getToolColor(inkTool)
                         )
                         val currentStrokeWidthState by rememberUpdatedState(
-                            currentStrokeWidth
+                            if (inkTool == selectedTool) currentStrokeWidth else surfaceState.toolSettings.getToolThickness(inkTool)
                         )
                         val currentEraserStrokeWidthState by rememberUpdatedState(
                             currentEraserStrokeWidth
@@ -12307,10 +12309,10 @@ private fun PdfViewerPaginationPage(
 
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                // While annotating only navigating fingers move the spread;
-                                // the pen, and fingers that draw, belong to the pages.
-                                if (isDrawingActive && (
-                                        down.type.isPdfPen ||
+                                // Only navigating fingers move the spread; the pen, and
+                                // fingers that draw, belong to the pages.
+                                if (down.type.isPdfPen || (
+                                        isDrawingActive &&
                                             !surfaceState.penInputPolicy.fingersNavigate(isStylusOnlyMode)
                                         )
                                 ) {
@@ -12652,13 +12654,15 @@ private fun PdfViewerPaginationPage(
         StableHolder(ocrHighlightRects)
     }
 
-    val currentSelectedTool by rememberUpdatedState(selectedTool)
+    // While reading, the pen writes too; isDrawingActive is what the pages get as edit mode.
+    val inkTool = pdfPenInkTool(isDrawingActive, selectedTool, surfaceState.lastPenTool)
+    val currentSelectedTool by rememberUpdatedState(inkTool)
 
     val currentStrokeColorState by rememberUpdatedState(
-        currentStrokeColor
+        if (inkTool == selectedTool) currentStrokeColor else surfaceState.toolSettings.getToolColor(inkTool)
     )
     val currentStrokeWidthState by rememberUpdatedState(
-        currentStrokeWidth
+        if (inkTool == selectedTool) currentStrokeWidth else surfaceState.toolSettings.getToolThickness(inkTool)
     )
     val currentEraserStrokeWidthState by rememberUpdatedState(
         currentEraserStrokeWidth

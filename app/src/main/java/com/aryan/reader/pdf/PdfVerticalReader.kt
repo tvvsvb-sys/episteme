@@ -1782,10 +1782,9 @@ internal fun PdfVerticalReader(
             isHighlighterSnapEnabled,
             inkSelection,
         ) {
-            if (!isEditMode) return@pointerInput
-            if (selectedTool == InkType.TEXT) return@pointerInput
+            if (isEditMode && selectedTool == InkType.TEXT) return@pointerInput
 
-            if (selectedTool == InkType.SELECT) {
+            if (isEditMode && selectedTool == InkType.SELECT) {
                 detectPdfInkSelectionGestures(
                     layoutInfo = layoutInfo,
                     cameraProvider = { PdfSelectionCamera(cameraZoom, cameraPanX, cameraPanY) },
@@ -1826,6 +1825,15 @@ internal fun PdfVerticalReader(
 
             awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
                 val isPen = down.type.isPdfPen
+
+                // While reading, the pen writes without edit mode; fingers keep reading. A
+                // consumed down is one the page may answer as a tap, such as on a link.
+                if (!isEditMode && !isPen) return@awaitEachPdfInkDown
+                if (!isEditMode && down.isConsumed && !awaitPdfPenWriting(penInputPolicy, down)) {
+                    return@awaitEachPdfInkDown
+                }
+
+                val erasesWithTool = isEditMode && selectedTool == InkType.ERASER
                 val buttons = currentEvent.buttons
                 Timber.tag("StylusDebug").d(
                     "VerticalReader | Type: ${down.type} | isPrimary: ${buttons.isPrimaryPressed} | isSecondary: ${buttons.isSecondaryPressed} | isTertiary: ${buttons.isTertiaryPressed} | buttonsString: $buttons"
@@ -1875,7 +1883,7 @@ internal fun PdfVerticalReader(
                 var isCanceled = false
 
                 try {
-                    if (selectedTool == InkType.ERASER || isEraserOverride) {
+                    if (erasesWithTool || isEraserOverride) {
                         globalEraserPosition = down.position
                     }
 
@@ -1939,7 +1947,7 @@ internal fun PdfVerticalReader(
                         if (samples.isEmpty()) continue
 
                         for (sample in samples) {
-                            if (selectedTool == InkType.ERASER || isEraserOverride) {
+                            if (erasesWithTool || isEraserOverride) {
                                 globalEraserPosition = sample.position
                             }
 
@@ -1950,7 +1958,7 @@ internal fun PdfVerticalReader(
                             if (dragData != null) {
                                 val (pageIndex, point) = dragData
 
-                                if (pageIndex != lastPageIndex && selectedTool != InkType.ERASER && !isEraserOverride) {
+                                if (pageIndex != lastPageIndex && !erasesWithTool && !isEraserOverride) {
                                     onDrawEnd()
                                     onDrawStart(pageIndex, point, isEraserOverride)
                                 } else {
@@ -2062,7 +2070,7 @@ internal fun PdfVerticalReader(
                         canHandleQuickDoubleTap = { false },
                         consumeSingleTap = false,
                         acceptsDown = {
-                            !(isEditMode && selectedTool != InkType.TEXT && it.type.isPdfPen)
+                            !it.type.isPdfPen || (isEditMode && selectedTool == InkType.TEXT)
                         },
                         onTap = { offset ->
                             val overPage = isOverPage(offset)
@@ -2134,6 +2142,13 @@ internal fun PdfVerticalReader(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (penInputPolicy.isTouchRejected(down.id.value)) return@awaitEachGesture
 
+                        // The pen never moves the page it writes on, whatever else touches it.
+                        if (down.type.isPdfPen && !(isEditMode && selectedTool == InkType.TEXT)) {
+                            verticalFlingJob?.cancel()
+                            verticalFlingJob = null
+                            return@awaitEachGesture
+                        }
+
                         scrollTraceGestureId = nextPdfVerticalCameraEpoch(scrollTraceGestureId)
                         val traceGestureId = scrollTraceGestureId
                         Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
@@ -2169,13 +2184,6 @@ internal fun PdfVerticalReader(
                         val isDrawingGesture = isEditMode &&
                                 selectedTool != InkType.TEXT &&
                                 (!penInputPolicy.fingersNavigate(isStylusOnlyMode) || down.type != PointerType.Touch)
-
-                        // The pen never moves the page it writes on, whatever else touches it.
-                        if (isDrawingGesture && down.type.isPdfPen) {
-                            verticalFlingJob?.cancel()
-                            verticalFlingJob = null
-                            return@awaitEachGesture
-                        }
 
                         if (isDrawingGesture && down.pressed) {
                             val event = awaitPointerEvent()
@@ -3705,7 +3713,7 @@ internal fun PdfVerticalReader(
         }
 
         val eraserPosition = globalEraserPosition
-        if (isEditMode && (selectedTool == InkType.ERASER || isStylusEraserOverride) && eraserPosition != null) {
+        if (((isEditMode && selectedTool == InkType.ERASER) || isStylusEraserOverride) && eraserPosition != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val eraserStrokeWidth = resolveEraserStrokeWidth(
                     isStylusEraserOverride,

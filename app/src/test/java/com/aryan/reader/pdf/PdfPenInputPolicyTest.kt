@@ -148,12 +148,38 @@ class PdfPenInputPolicyTest {
     }
 
     @Test
-    fun `a hovering pen does not get in the way of reading`() {
+    fun `a pen about to write while reading rejects the palm too`() {
         send(0L, pen(1, pressed = false), isInkMode = false)
         send(20L, touch(2), isInkMode = false)
 
-        assertFalse(policy.isTouchRejected(2))
-        assertFalse(policy.fingersNavigate(isStylusOnlyMode = false))
+        assertTrue(policy.isTouchRejected(2))
+        assertFalse("Hovering is not writing yet", policy.fingersNavigate(isStylusOnlyMode = false))
+    }
+
+    @Test
+    fun `a pen that wrote while reading counts as a pen user`() {
+        send(0L, pen(1), isInkMode = false)
+
+        assertTrue(policy.fingersNavigate(isStylusOnlyMode = false))
+    }
+
+    @Test
+    fun `while reading the pen writes with the last drawing tool`() {
+        fun readingTool(selected: InkType) =
+            pdfPenInkTool(isEditMode = false, selectedTool = selected, lastPenTool = InkType.PENCIL)
+
+        assertEquals(InkType.HIGHLIGHTER, readingTool(InkType.HIGHLIGHTER))
+        assertEquals(InkType.FOUNTAIN_PEN, readingTool(InkType.FOUNTAIN_PEN))
+        for (notDrawing in listOf(InkType.TEXT, InkType.SELECT, InkType.ERASER)) {
+            assertEquals(InkType.PENCIL, readingTool(notDrawing))
+        }
+    }
+
+    @Test
+    fun `while annotating the pen uses the selected tool`() {
+        for (tool in InkType.entries) {
+            assertEquals(tool, pdfPenInkTool(isEditMode = true, selectedTool = tool, lastPenTool = InkType.PEN))
+        }
     }
 
     @Test

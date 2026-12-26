@@ -113,3 +113,24 @@ internal suspend fun PointerInputScope.awaitEachPdfInkDown(
         }
     }
 }
+
+/**
+ * Tells writing from tapping where a pen landed on something it can tap, such as a link.
+ *
+ * Returns true once the pen moved past the touch slop, or false when it lifted before that or
+ * something else claimed it. Until then nothing is consumed, so a tap still reaches its target.
+ */
+internal suspend fun AwaitPointerEventScope.awaitPdfPenWriting(
+    policy: PdfPenInputPolicy,
+    down: PointerInputChange,
+): Boolean {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+        if (change == null && policy.isPenPressed(down.id.value)) continue
+        if (change == null || !change.pressed || change.isConsumed) return false
+        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+            change.consume()
+            return true
+        }
+    }
+}

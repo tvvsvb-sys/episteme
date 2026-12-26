@@ -1007,6 +1007,10 @@ internal fun PdfPageComposable(
         remember(searchHighlightRects) { mergeRectsIntoLines(searchHighlightRects) }
 
     var pageLinks by remember(targetPageId) { mutableStateOf<List<PageLink>>(emptyList()) }
+    val isLinkAt by rememberUpdatedState { screenOffset: Offset ->
+        val content = latestScreenToContentCoordinates(screenOffset)
+        pageLinks.any { it.tapBounds.contains(content.x.toInt(), content.y.toInt()) }
+    }
     val linkHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
     val linkVerticalPaddingPx = remember(density) { with(density) { 10.dp.toPx().toInt() } }
 
@@ -2090,6 +2094,10 @@ internal fun PdfPageComposable(
 
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // The pen writes; selecting text is for fingers.
+                    if (down.type.isPdfPen || penInputPolicy.isTouchRejected(down.id.value)) {
+                        return@awaitEachGesture
+                    }
                     var dragStartedOnHandle = false
                     val shp = startHandleContentPosition.value
                     val ehp = endHandleContentPosition.value
@@ -2476,6 +2484,10 @@ internal fun PdfPageComposable(
                                 waitForUpOrCancellation()
                             }
                         } catch (_: PointerEventTimeoutCancellationException) {
+                            // A resting hand can lie so still that no event was left to consume.
+                            if (penInputPolicy.isTouchRejected(down.id.value)) {
+                                return@awaitEachGesture
+                            }
                             if (latestIsOneHandZooming) {
                                 waitForUpOrCancellation()?.consume()
                                 return@awaitEachGesture
@@ -2838,9 +2850,18 @@ internal fun PdfPageComposable(
                     },
                     canHandleQuickDoubleTap = { canZoomByDoubleTap() },
                     consumeSingleTap = true,
-                    // The pen draws on the page being annotated; its dots are not taps.
-                    acceptsDown = {
-                        !(isEditMode && selectedTool != InkType.TEXT && it.type.isPdfPen)
+                    // The pen draws, so its dots are not taps. It only taps in text mode, and
+                    // links while reading.
+                    acceptsDown = { down ->
+                        when {
+                            !down.type.isPdfPen -> true
+                            isEditMode -> selectedTool == InkType.TEXT
+                            else -> isLinkAt(down.position).also { isLink ->
+                                // Tells the vertical reader's ink detector, which wraps this
+                                // page, to wait and see whether this is a tap.
+                                if (isLink && isVerticalScroll) down.consume()
+                            }
+                        }
                     },
                     onTap = tapDetector@{ tapOffset ->
                     Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
@@ -3608,10 +3629,8 @@ internal fun PdfPageComposable(
                 // latestBitmapWidthPx / latestIsScrolling), because a restart
                 // here would drop the tail of the stroke that was in flight.
 
-                val ownsDrawingTool = isEditMode &&
-                    selectedTool != InkType.TEXT &&
-                    selectedTool != InkType.SELECT &&
-                    !isVerticalScroll
+                val ownsDrawingTool = selectedTool != InkType.TEXT &&
+                    selectedTool != InkType.SELECT
 
                 // Tracked outside the gesture loop so the teardown handler below
                 // can settle a stroke that never reached its up event.
@@ -3638,11 +3657,14 @@ internal fun PdfPageComposable(
 
                 try {
                     awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
-                        if (!ownsDrawingTool) {
+                        val isPen = down.type.isPdfPen
+
+                        // While reading, the pen writes without edit mode; fingers
+                        // keep reading.
+                        val drawsHere = if (isEditMode) ownsDrawingTool else isPen
+                        if (isVerticalScroll || !drawsHere) {
                             return@awaitEachPdfInkDown
                         }
-
-                        val isPen = down.type.isPdfPen
 
                         // A pan owns the touch while it is scrolling, and there
                         // is no bitmap to normalise against until the page has
@@ -3656,6 +3678,12 @@ internal fun PdfPageComposable(
                         }
 
                         Timber.tag("PointerTypeDebug").d("Page $pageIndex: Input Type detected: ${down.type}")
+
+                        if (!isEditMode && isLinkAt(down.position) &&
+                            !awaitPdfPenWriting(penInputPolicy, down)
+                        ) {
+                            return@awaitEachPdfInkDown
+                        }
 
                         // Any gesture that can become a stroke freezes high-res
                         // tile rendering until the gesture resolves (see

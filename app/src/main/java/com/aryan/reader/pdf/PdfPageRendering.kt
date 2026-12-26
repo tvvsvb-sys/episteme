@@ -1463,7 +1463,7 @@ internal fun PdfPageRenderer(
             }
         }
 
-        if (isEditMode && (selectedTool == InkType.ERASER || isStylusEraserOverride) && eraserPosition != null) {
+        if (((isEditMode && selectedTool == InkType.ERASER) || isStylusEraserOverride) && eraserPosition != null) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val eraserStrokeWidth = resolveEraserStrokeWidth(
                     isStylusEraserOverride,

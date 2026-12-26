@@ -14,6 +14,20 @@ internal data class PdfInputPointer(
     val pressed: Boolean,
 )
 
+/**
+ * The tool a pen draws with. While reading, the pen writes without switching to edit mode first,
+ * so a selected tool that does not draw gives way to the pen used last.
+ */
+internal fun pdfPenInkTool(
+    isEditMode: Boolean,
+    selectedTool: InkType,
+    lastPenTool: InkType,
+): InkType = when {
+    isEditMode -> selectedTool
+    selectedTool == InkType.TEXT || selectedTool == InkType.SELECT || selectedTool == InkType.ERASER -> lastPenTool
+    else -> selectedTool
+}
+
 /** What an accepted touch was doing when the pen showed that it is the resting hand. */
 internal enum class PdfTouchTakeover { NONE, GESTURE, STROKE }
 
@@ -38,7 +52,7 @@ internal class PdfPenInputPolicy(
     private val rejectedTouches = mutableSetOf<Long>()
     private val liftedTouches = mutableSetOf<Long>()
     private var lastPenActivityMillis: Long? = null
-    private var hasSeenPenInInkMode = false
+    private var isPenInUse = false
 
     private var strokePointerId: Long? = null
     private var strokePointerKind = PdfInputPointerKind.OTHER
@@ -46,8 +60,8 @@ internal class PdfPenInputPolicy(
     /**
      * Feeds one pointer event, before any page gesture sees it.
      *
-     * [isInkMode] is true while a page is being annotated; a pen that merely hovers over a page
-     * being read does not lock out the fingers.
+     * [isInkMode] is true while a page is being annotated. The pen also writes on a page that is
+     * being read, but only its first contact there tells that it is used for writing.
      *
      * The result asks the caller to undo what the palm did so far: [PdfTouchTakeover.STROKE] ink
      * to discard, or [PdfTouchTakeover.GESTURE] for a touch that may be dragging the page. It is
@@ -69,12 +83,9 @@ internal class PdfPenInputPolicy(
                 PdfInputPointerKind.PEN -> {
                     // There is one pen. Under a new id it is still the same pen, and what it
                     // reported under the old id is over.
-                    val wasPressed = pressedPenId != null
                     pressedPenId = if (pointer.pressed) pointer.id else null
-                    if (pointer.pressed || wasPressed || isInkMode) {
-                        lastPenActivityMillis = uptimeMillis
-                    }
-                    if (isInkMode) hasSeenPenInInkMode = true
+                    lastPenActivityMillis = uptimeMillis
+                    if (isInkMode || pointer.pressed) isPenInUse = true
                 }
 
                 PdfInputPointerKind.TOUCH -> {
@@ -124,7 +135,7 @@ internal class PdfPenInputPolicy(
 
     /** While annotating, fingers move the page instead of drawing on it. */
     fun fingersNavigate(isStylusOnlyMode: Boolean): Boolean =
-        isStylusOnlyMode || hasSeenPenInInkMode
+        isStylusOnlyMode || isPenInUse
 
     /** Whether a pointer that just went down may draw. The pen always may, even over a palm. */
     fun mayStartStroke(
