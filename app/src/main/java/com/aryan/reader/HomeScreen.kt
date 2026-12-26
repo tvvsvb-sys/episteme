@@ -752,6 +752,7 @@ fun AppThemeBottomSheet(
         onCustomThemeDeleted = onCustomThemeDeleted,
         winterThemeEnabled = uiState.appWinterThemeEnabled,
         onWinterThemeChanged = onWinterThemeChanged,
+        wallpaperSeedColor = com.aryan.reader.ui.theme.WallpaperSeedColor,
         onDismiss = onDismiss
     )
 }

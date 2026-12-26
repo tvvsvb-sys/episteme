@@ -28,35 +28,16 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Feedback
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Fonts
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +48,6 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -99,7 +79,6 @@ import com.aryan.reader.shared.SharedSettingsItemModel
 import com.aryan.reader.shared.SharedSettingsPageKind
 import com.aryan.reader.shared.SharedSettingsPageModel
 import com.aryan.reader.shared.SharedSettingsSearchResult
-import com.aryan.reader.shared.SharedText
 import com.aryan.reader.shared.navigationDepth
 import com.aryan.reader.shared.parentDestination
 import com.aryan.reader.shared.reader.ReaderSettings
@@ -215,6 +194,8 @@ fun SharedSettingsHub(
         val gutter = if (expanded) ScreenGutterExpanded else ScreenGutterCompact
 
         if (expanded) {
+            // Beside the list there is always a page: the everyday one until another is chosen.
+            val openDestination = if (page.kind == SharedSettingsPageKind.ROOT) model.landingDestination() else page.destination
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -223,7 +204,7 @@ fun SharedSettingsHub(
             ) {
                 SettingsNavigationPane(
                     categories = model.rootCategories,
-                    destination = destination,
+                    destination = openDestination,
                     query = query,
                     onQueryChange = onQueryChange,
                     onNavigate = ::navigateTo,
@@ -232,7 +213,6 @@ fun SharedSettingsHub(
                         .fillMaxHeight()
                         .padding(vertical = SpaceXl)
                 )
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -240,18 +220,11 @@ fun SharedSettingsHub(
                 ) {
                     SettingsPageSwap(
                         model = model,
-                        destination = page.destination,
+                        destination = openDestination,
                         searching = query.isNotBlank(),
                         reduceMotion = reduceMotion,
                         modifier = Modifier.fillMaxSize()
                     ) { state, statePage ->
-                        if (!state.searching && statePage.kind == SharedSettingsPageKind.ROOT) {
-                            // AnimatedContent is not a Box, so the placeholder gets its own Box
-                            // instead of relying on the enclosing pane's BoxScope alignment.
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                SettingsSelectCategoryPlaceholder(Modifier)
-                            }
-                        } else {
                             SettingsPageBody(
                                 page = statePage,
                                 searching = state.searching,
@@ -262,9 +235,8 @@ fun SharedSettingsHub(
                                 onAction = onAction,
                                 contentGutter = gutter,
                                 detailContent = detailContent,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.widthIn(max = CompactContentMaxWidth).fillMaxSize()
                             )
-                        }
                     }
                 }
             }
@@ -301,12 +273,6 @@ fun SharedSettingsHub(
                             modifier = Modifier.fillMaxWidth()
                         ) { state, statePage ->
                             Column(verticalArrangement = Arrangement.spacedBy(SpaceSm)) {
-                                if (!state.searching && statePage.kind != SharedSettingsPageKind.ROOT) {
-                                    SettingsPageIntro(
-                                        page = statePage,
-                                        modifier = Modifier.padding(bottom = SpaceSm)
-                                    )
-                                }
                                 when {
                                     state.searching -> SettingsSearchResults(
                                         results = searchResults,
@@ -366,11 +332,6 @@ private fun SettingsPageBody(
         ),
         verticalArrangement = Arrangement.spacedBy(SpaceSm)
     ) {
-        if (!searching && page.kind != SharedSettingsPageKind.ROOT) {
-            item(key = "intro") {
-                SettingsPageIntro(page = page, modifier = Modifier.padding(bottom = SpaceSm))
-            }
-        }
         when {
             searching -> item(key = "results") {
                 SettingsSearchResults(
@@ -459,14 +420,6 @@ private fun SettingsNavigationPane(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(SpaceXs)
         ) {
-            item(key = "settings-root") {
-                SettingsNavRow(
-                    icon = Icons.Default.Settings,
-                    title = readerString("settings_hub_root_title", "Settings"),
-                    selected = destination == SharedSettingsDestination.ROOT,
-                    onClick = { onNavigate(SharedSettingsDestination.ROOT) }
-                )
-            }
             items(categories.size) { index ->
                 val category = categories[index]
                 SettingsNavRow(
@@ -504,7 +457,11 @@ private fun SettingsNavRow(
             )
         },
         modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
         colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
             unselectedContainerColor = Color.Transparent,
             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface
@@ -512,26 +469,10 @@ private fun SettingsNavRow(
     )
 }
 
-@Composable
-private fun SettingsSelectCategoryPlaceholder(modifier: Modifier) {
-    Column(
-        modifier = modifier.padding(SpaceXl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(SpaceSm)
-    ) {
-        Icon(
-            Icons.Default.Settings,
-            contentDescription = null,
-            modifier = Modifier.size(32.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            readerString("settings_select_category", "Select a category to see its settings"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
+/** The page shown beside the list before anything is chosen: how the app looks. */
+private fun SharedSettingsHubModel.landingDestination(): SharedSettingsDestination =
+    rootCategories.firstOrNull { it.destination == SharedSettingsDestination.APP_LIBRARY }?.destination
+        ?: rootCategories.first().destination
 
 @Composable
 private fun SettingsSearchField(
@@ -564,21 +505,6 @@ private fun SettingsSearchField(
 }
 
 /**
- * Page context under the app bar. The title stays in the host's app bar, so repeating it here would
- * make every screen announce itself twice; the summary is what the hub owns.
- */
-@Composable
-private fun SettingsPageIntro(page: SharedSettingsPageModel, modifier: Modifier = Modifier) {
-    if (page.summary.fallback.isBlank()) return
-    Text(
-        text = readerSharedText(page.summary),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth()
-    )
-}
-
-/**
  * Category page: regular rows grouped by section, then one trailing group for destructive actions.
  * Splitting destructive rows out is structural, not cosmetic: they lose the chevron, keep the error
  * label, and sit away from routine navigation so they are hard to hit by muscle memory.
@@ -590,7 +516,14 @@ private fun SettingsCategoryPage(
     onNavigate: (SharedSettingsDestination) -> Unit
 ) {
     val regularGroups = page.groups
-        .map { group -> group.copy(items = group.items.filterNot { it.kind == SharedSettingsItemKind.DESTRUCTIVE }) }
+        // Info rows only describe where a setting lives, so they are left to the search results.
+        .map { group ->
+            group.copy(
+                items = group.items.filterNot {
+                    it.kind == SharedSettingsItemKind.DESTRUCTIVE || it.kind == SharedSettingsItemKind.INFO
+                }
+            )
+        }
         .filter { it.items.isNotEmpty() }
     val destructiveItems = page.items.filter { it.kind == SharedSettingsItemKind.DESTRUCTIVE }
 
@@ -698,20 +631,6 @@ private fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SpaceLg)
     ) {
-        SharedTonalIconBadge(
-            icon = item.action.iconForSettings(),
-            modifier = Modifier.alpha(if (item.enabled) 1f else 0.5f),
-            containerColor = if (isDestructive) {
-                MaterialTheme.colorScheme.errorContainer
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer
-            },
-            contentColor = if (isDestructive) {
-                MaterialTheme.colorScheme.onErrorContainer
-            } else {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            },
-        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(SpaceXxs)
@@ -725,11 +644,14 @@ private fun SettingsRow(
                     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 }
             )
-            Text(
-                text = readerSharedText(item.summary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // A switch needs to say what it changes; everything else is explained by what it opens.
+            if (isToggle) {
+                Text(
+                    text = readerSharedText(item.summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (item.value != null) {
             // The host owns this text ("Literata · 100% · Justified"), so it changes underneath the
@@ -794,11 +716,6 @@ private fun SettingsCategoryRow(
                     text = readerSharedText(category.title),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = readerSharedText(category.summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Icon(
@@ -877,11 +794,6 @@ private fun SettingsSearchResultRow(
                 Text(
                     text = localizedBreadcrumb,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = readerSharedText(result.summary),
-                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -968,11 +880,6 @@ private fun SettingsInlineNote(note: SharedSettingsItemModel) {
         )
         Column(verticalArrangement = Arrangement.spacedBy(SpaceXxs)) {
             Text(
-                text = readerSharedText(note.title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
                 text = readerSharedText(note.summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1043,18 +950,6 @@ private fun SettingsDetailPage(
                     }
                     SharedSettingsDestination.PDF_APPEARANCE_DEFAULTS -> {
                         Column(verticalArrangement = Arrangement.spacedBy(SpaceLg)) {
-                            Text(
-                                readerString("desktop_fixed_layout_appearance", "Fixed-layout appearance"),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                readerString(
-                                    "desktop_pdf_appearance_defaults_desc",
-                                    "These defaults apply where the platform supports shared PDF appearance. Per-book PDF overrides stay in the PDF reader."
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                             SharedReaderEInkTextureNote()
                             SharedReaderThemeControls(
                                 settings = pdfSettings,
@@ -1185,45 +1080,5 @@ private fun SharedSettingsDestination.iconForSettingsDestination(): ImageVector 
         SharedSettingsDestination.PDF_APPEARANCE_DEFAULTS,
         SharedSettingsDestination.READER_TOOLBAR_DEFAULTS,
         SharedSettingsDestination.GLOBAL_TTS_REPLACEMENTS -> Icons.Default.Tune
-    }
-}
-
-private fun SharedSettingsAction.iconForSettings(): ImageVector {
-    return when (this) {
-        SharedSettingsAction.TEXT_READER_DEFAULTS -> Icons.Default.Fonts
-        SharedSettingsAction.PDF_READER_DEFAULTS -> Icons.Default.Description
-        SharedSettingsAction.READER_TOOLBAR -> Icons.Default.Tune
-        SharedSettingsAction.TTS_REPLACEMENTS -> Icons.Default.TextFields
-        SharedSettingsAction.LOCAL_OVERRIDE_NOTE -> Icons.Default.Info
-        SharedSettingsAction.APP_THEME -> Icons.Default.Palette
-        SharedSettingsAction.LANGUAGE -> Icons.Default.Translate
-        SharedSettingsAction.TABS_TOGGLE -> Icons.Default.Book
-        SharedSettingsAction.STRICT_FILE_FILTER -> Icons.Default.FilterList
-        SharedSettingsAction.PDF_FILENAME_DISPLAY_NAME -> Icons.Default.Description
-        SharedSettingsAction.EXTERNAL_FILE_BEHAVIOR -> Icons.Default.FileOpen
-        SharedSettingsAction.STARTUP_BEHAVIOR -> Icons.Default.Restore
-        SharedSettingsAction.SCREEN_CAPTURE_PROTECTION -> Icons.Default.VisibilityOff
-        SharedSettingsAction.CUSTOM_FONTS -> Icons.Default.Fonts
-        SharedSettingsAction.SIGN_IN -> Icons.Default.AccountCircle
-        SharedSettingsAction.SIGN_OUT -> Icons.Default.Logout
-        SharedSettingsAction.DELETE_ACCOUNT -> Icons.Default.Delete
-        SharedSettingsAction.CLOUD_SYNC -> Icons.Default.Cloud
-        SharedSettingsAction.FOLDER_SYNC -> Icons.Default.Folder
-        SharedSettingsAction.DEVICE_MANAGEMENT -> Icons.Default.Smartphone
-        SharedSettingsAction.AI_SETTINGS -> Icons.Default.Psychology
-        SharedSettingsAction.HIDE_READER_AI -> Icons.Default.Psychology
-        SharedSettingsAction.TTS_SETTINGS -> Icons.Default.GraphicEq
-        SharedSettingsAction.CLEAR_BOOK_CACHE -> Icons.Default.Delete
-        SharedSettingsAction.CLEAR_REFLOW_CACHE -> Icons.Default.Delete
-        SharedSettingsAction.CLEAR_CLOUD_LOCAL_DATA -> Icons.Default.Delete
-        SharedSettingsAction.TEST_PANEL_DETECTION -> Icons.Default.BugReport
-        SharedSettingsAction.TEST_SPEECH_BUBBLE_DETECTION -> Icons.Default.BugReport
-        SharedSettingsAction.EXPORT_LOGS -> Icons.Default.Share
-        SharedSettingsAction.FPS_OVERLAY -> Icons.Default.Tune
-        SharedSettingsAction.AGENT_ACCESS -> Icons.Default.Tune
-        SharedSettingsAction.DEBUG_MARKETING_THEME -> Icons.Default.Palette
-        SharedSettingsAction.HELP_FEEDBACK -> Icons.Default.Feedback
-        SharedSettingsAction.SUPPORT -> Icons.Default.Favorite
-        SharedSettingsAction.ABOUT -> Icons.Default.Info
     }
 }

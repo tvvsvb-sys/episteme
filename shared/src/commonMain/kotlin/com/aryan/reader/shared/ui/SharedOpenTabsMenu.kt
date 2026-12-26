@@ -150,7 +150,7 @@ fun SharedTabsMenuButton(
                 .clickable { expanded = !expanded },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

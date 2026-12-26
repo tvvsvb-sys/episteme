@@ -122,6 +122,12 @@ private val darkScheme = darkColorScheme(
     surfaceContainerHighest = surfaceContainerHighestDark,
 )
 
+/**
+ * Stored as the chosen colour when the reader picks the wallpaper colours. No choice at all means
+ * the app's own palette. It is a plain colour, so the saved setting keeps its format.
+ */
+val WallpaperSeedColor = Color(0xFF4A6FA6)
+
 @Composable
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -224,6 +230,7 @@ fun AppTheme(
         CompositionLocalProvider(LocalEInkPanelActions provides panelActions) {
             MaterialTheme(
                 typography = appFontFamily?.let { AppTypography.withAppFontFamily(it) } ?: AppTypography,
+                shapes = AppShapes,
                 content = content
             )
         }

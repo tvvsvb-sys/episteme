@@ -3,18 +3,17 @@ package com.aryan.reader
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,15 +21,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.data.RecentFileItem
+import com.aryan.reader.library.BookCover
+import com.aryan.reader.library.libraryPanel
 import com.aryan.reader.shared.search.SharedContentSearchHitVisibility
 import com.aryan.reader.shared.search.SharedGlobalSearchBookResult
 import com.aryan.reader.shared.search.SharedGlobalSearchHit
 import com.aryan.reader.shared.ui.SharedContentSearchSnippet
+import com.aryan.reader.ui.theme.EpistemeShapes
 
 /**
  * One inside-file content match for Library Beta: book identity, the chunk of
@@ -55,25 +58,18 @@ internal fun LibraryContentSearchResultRow(
 ) {
     val visibleHits = SharedContentSearchHitVisibility.hitsFor(result, expanded)
     val hiddenMatches = SharedContentSearchHitVisibility.hiddenMatchCount(result, expanded)
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .libraryPanel(EpistemeShapes.popover)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             ),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        ),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ThemedBookCover(
-                    item = item,
-                    contentDescription = item.displayName,
-                    modifier = Modifier.size(width = 40.dp, height = 56.dp),
-                )
+                BookCover(item, Modifier.width(44.dp))
                 Column(
                     Modifier.weight(1f).padding(start = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -111,7 +107,7 @@ internal fun LibraryContentSearchResultRow(
                     snippet = hit.snippet,
                     matchRanges = hit.matchRanges,
                     locationLabel = contentSearchLocationLabel(hit),
-                    modifier = Modifier.padding(top = 8.dp).clickable { onHitClick(hit) },
+                    modifier = Modifier.padding(top = 4.dp).clip(EpistemeShapes.button).clickable { onHitClick(hit) }.heightIn(min = 48.dp).padding(vertical = 4.dp),
                 )
             }
             if (hiddenMatches > 0 || (expanded && result.hits.size > 1)) {

@@ -67,16 +67,15 @@ class GlobalSearchWiringTest {
 
     @Test
     fun `inside-files toggle appears as soon as the search field takes focus`() {
-        val topBar = readMain("SharedAndroidUnifiedTopBar.kt")
-        val home = readMain("SharedAndroidUnifiedLibraryHome.kt")
+        val topBar = readMain("library/LibraryTopBar.kt")
+        val home = readMain("library/LibraryHome.kt")
         assertTrue(
             "focus must reveal the toggle, not just a non-empty query",
-            topBar.contains("searchFocused || searchQuery.isNotEmpty()"),
+            topBar.contains("focused || search.query.isNotEmpty()"),
         )
-        assertTrue("the toggle is a labelled control, not an icon-only button", topBar.contains("searchInsideFilesLabel"))
-        // Results mode replaces the grid with one row per matching book.
-        assertTrue(home.contains("contentSearchActive"))
-        assertTrue(home.contains("contentResultRow"))
+        assertTrue("the toggle is a labelled control, not an icon-only button", topBar.contains("unified_library_search_inside_files"))
+        // Books found by the words inside them get one row each.
+        assertTrue(home.contains("LibraryContentSearchResultRow("))
     }
 
     private fun readMain(relativePath: String): String =

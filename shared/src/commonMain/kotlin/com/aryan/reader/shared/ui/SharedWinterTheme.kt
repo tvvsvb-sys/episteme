@@ -75,10 +75,10 @@ internal data class SharedWinterSnowCycleState(
 )
 
 /** Uniform lush crystalline frost for every file card (top rows match bottom rows). */
-internal fun sharedWinterCardFrostIntensity(): Float = 0.92f
+fun sharedWinterCardFrostIntensity(): Float = 0.92f
 
 /** Matching crisp crystalline frost for the Continue Reading hero card. */
-internal fun sharedWinterHeroFrostIntensity(): Float = 0.86f
+fun sharedWinterHeroFrostIntensity(): Float = 0.86f
 
 /** Sleek outer snow-ridge height sitting on the rounded top border. */
 internal fun sharedWinterSnowRidgeHeightDp(snowLoad: Float): Float {
@@ -288,7 +288,7 @@ private val LocalSharedWinterRuntime = compositionLocalOf<SharedWinterRuntime?> 
  * composes [content] unchanged.
  */
 @Composable
-internal fun SharedWinterHomeContainer(
+fun SharedWinterHomeContainer(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     reduceMotion: Boolean = false,
@@ -363,11 +363,11 @@ private fun buildAtmosphereBrush(size: Size, dark: Boolean): Brush {
  * this is a plain box with zero drawing overhead.
  */
 @Composable
-internal fun SharedWinterFrosted(
+fun SharedWinterFrosted(
     baseIntensity: Float,
     seed: Int,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(SharedUiTokens.cardRadius),
+    shape: Shape = RoundedCornerShape(20.dp),
     forceHeroCorners: Boolean = false,
     content: @Composable () -> Unit,
 ) {
