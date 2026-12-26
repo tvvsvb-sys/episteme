@@ -96,6 +96,7 @@ internal fun PdfTopBar(
     bottomTools: Set<String>,
     isScrollLocked: Boolean,
     isPenTrayShown: Boolean,
+    pageActions: @Composable () -> Unit = {},
     displayMode: DisplayMode,
     isRightToLeftPagination: Boolean,
     isKeepScreenOn: Boolean,
@@ -369,6 +370,8 @@ internal fun PdfTopBar(
                                 }
                             }
                         }
+
+                        pageActions()
 
                         Box {
                             val overflowMenuState = com.aryan.reader.shared.ui.rememberSharedReaderOverflowMenuState()

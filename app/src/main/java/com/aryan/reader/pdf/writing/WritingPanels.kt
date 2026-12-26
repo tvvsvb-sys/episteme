@@ -339,9 +339,10 @@ private fun WritingSettingsPanel(settings: WritingSettings, onChange: (WritingSe
         stringResource(
             if (settings.fingersWrite) R.string.writing_with_finger_on_hint else R.string.writing_with_finger_off_hint
         ),
-        Modifier.padding(bottom = 14.dp),
+        Modifier.padding(bottom = 4.dp),
     )
-    PanelHeading(stringResource(R.string.writing_pressure))
+    SwitchRow(R.string.reader_lock_zoom, settings.zoomLocked) { onChange(settings.copy(zoomLocked = it)) }
+    PanelHeading(stringResource(R.string.writing_pressure), Modifier.padding(top = 10.dp))
     ChoiceBar(SharedPdfPressureSensitivity.entries, settings.pressure, { it.label }) { onChange(settings.copy(pressure = it)) }
     WritingHint(stringResource(R.string.writing_pressure_hint), Modifier.padding(top = 8.dp))
 }

@@ -2969,4 +2969,17 @@
     <string name="writing_pressure_hint">Light needs the least force for a thick line.</string>
     <!-- Shown once on a device without a pen. "Writing settings" is the panel with that name. -->
     <string name="writing_finger_hint">Only a pen writes now. To write with a finger, turn it on in Writing settings.</string>
+
+    <!-- Page view of the PDF reader. -->
+    <string name="reader_full_screen">Full screen</string>
+    <string name="reader_full_screen_desc">The page fills the screen and stays still while you write.</string>
+    <string name="reader_leave_full_screen">Leave full screen</string>
+    <string name="reader_lock_zoom">Lock zoom</string>
+    <string name="reader_unlock_zoom">Unlock zoom</string>
+    <!-- Shown when someone pinches while the zoom is locked. -->
+    <string name="reader_zoom_is_locked">Zoom is locked. Tap the lock to change it.</string>
+    <string name="reader_fit_page">Fit the page to the screen</string>
+    <!-- Page arrows at the left and right edge in full screen. -->
+    <string name="reader_page_left">Turn to the page on the left</string>
+    <string name="reader_page_right">Turn to the page on the right</string>
 </resources>

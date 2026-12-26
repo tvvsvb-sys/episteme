@@ -1595,7 +1595,11 @@ internal fun PdfVerticalReader(
             }
         }
 
-        val onDoubleTapToZoom: (Offset) -> Unit = { tapScreenOffset ->
+        // Double taps belong to neither a held page nor a locked zoom.
+        fun isZoomFixed() = isScrollLocked || penInputPolicy.isZoomLocked || penInputPolicy.isPageHeld
+
+        val onDoubleTapToZoom: (Offset) -> Unit = zoom@{ tapScreenOffset ->
+            if (penInputPolicy.isZoomLocked || penInputPolicy.isPageHeld) return@zoom
             pdfZoomDiagnostic(
                 "vertical camera callback tap=$tapScreenOffset locked=$isScrollLocked " +
                     "zoom=${cameraZoom} pan=(${cameraPanX},${cameraPanY}) fit=$fitZoom"
@@ -1674,7 +1678,7 @@ internal fun PdfVerticalReader(
         }
 
         val onDoubleTapDragZoomStart: (Offset) -> Unit = {
-            if (!isScrollLocked) {
+            if (!isZoomFixed()) {
                 verticalFlingJob?.cancel()
                 verticalFlingJob = null
                 cameraEpoch = nextPdfVerticalCameraEpoch(cameraEpoch)
@@ -1704,7 +1708,7 @@ internal fun PdfVerticalReader(
         }
 
         val onDoubleTapDragZoom: (Offset, Float) -> Unit = { _, totalDragY ->
-            if (!isScrollLocked) {
+            if (!isZoomFixed()) {
                 val screenDragY = totalDragY * oneHandZoomStartZoom
                 val targetZoom = pdfOneHandZoomScale(
                     startScale = oneHandZoomStartZoom,
@@ -1733,7 +1737,7 @@ internal fun PdfVerticalReader(
         val onDoubleTapDragZoomEnd: () -> Unit = {
             val wasOneHandZooming = isVerticalOneHandZooming
             isVerticalOneHandZooming = false
-            if (!isScrollLocked || wasOneHandZooming) {
+            if (wasOneHandZooming) {
                 cameraEpoch = nextPdfVerticalCameraEpoch(cameraEpoch)
                 val finalCamera = oneHandZoomFinalCamera
                 scope.launch {
@@ -2326,6 +2330,9 @@ internal fun PdfVerticalReader(
                             val canceled = isPalmRejected ||
                                 (event.changes.any { it.isConsumed } && !isMultiTouch)
 
+                            // On a held page only two fingers move the document.
+                            if (penInputPolicy.isPageHeld && !isMultiTouch) continue
+
                             if (latestIsVerticalOneHandZooming && !isMultiTouch && !isPalmRejected) {
                                 Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).v(
                                     "vertical.scrollDetector.skipOneHandActive events=$gestureEventCount " +
@@ -2367,9 +2374,14 @@ internal fun PdfVerticalReader(
                                     drawingState.onDrawCancel()
                                 }
 
-                                val zoomChange = event.calculateZoom()
+                                val isZoomLocked = penInputPolicy.isZoomLocked
+                                val zoomChange = if (isZoomLocked) 1f else event.calculateZoom()
                                 val rawPanChange = event.calculatePan()
-                                val panChange = if (isScrollLocked && !isMultiTouch) Offset(0f, rawPanChange.y) else rawPanChange
+                                val panChange = if (isZoomLocked || (isScrollLocked && !isMultiTouch)) {
+                                    Offset(0f, rawPanChange.y)
+                                } else {
+                                    rawPanChange
+                                }
 
                                 val centroid = event.calculateCentroid(useCurrent = false)
                                 val panMagnitude = panChange.getDistance()
@@ -2615,7 +2627,7 @@ internal fun PdfVerticalReader(
                                 displacementY = netGesturePan.y,
                                 minimumVelocity = minFlingVelocity,
                                 maximumVelocity = viewConfiguration.maximumFlingVelocity,
-                                allowHorizontal = !isScrollLocked,
+                                allowHorizontal = !isScrollLocked && !penInputPolicy.isZoomLocked,
                             )
                             // A child owns the interaction from the moment it consumes the gesture, so no fling is
                             // launched: same contract as Compose's Scrollable, and the fix for a

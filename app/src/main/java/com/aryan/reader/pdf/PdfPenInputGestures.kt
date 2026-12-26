@@ -39,7 +39,6 @@ internal fun Modifier.pdfPenInputGuard(
     policy: PdfPenInputPolicy,
     isInkMode: () -> Boolean,
     onTouchTakeover: (PdfTouchTakeover) -> Unit,
-    onHeldPageTurn: (direction: Int) -> Unit,
 ): Modifier = pointerInput(policy) {
     try {
         awaitPointerEventScope {
@@ -51,8 +50,6 @@ internal fun Modifier.pdfPenInputGuard(
                         id = it.id.value,
                         kind = it.type.pdfInputKind,
                         pressed = it.pressed,
-                        x = it.position.x,
-                        y = it.position.y,
                     )
                 }
                 val takeover = policy.onPointerEvent(
@@ -61,14 +58,6 @@ internal fun Modifier.pdfPenInputGuard(
                     isInkMode = isInkMode(),
                 )
                 if (takeover != PdfTouchTakeover.NONE) onTouchTakeover(takeover)
-                val pageTurn = policy.onHeldPageEvent(
-                    pointers = pointers,
-                    uptimeMillis = uptimeMillis,
-                    touchSlopPx = viewConfiguration.touchSlop,
-                    swipeDistancePx = HELD_PAGE_SWIPE_DISTANCE.toPx(),
-                    doubleTapTimeoutMillis = viewConfiguration.doubleTapTimeoutMillis,
-                )
-                if (pageTurn != 0) onHeldPageTurn(pageTurn)
                 event.changes.forEach {
                     if (policy.isTouchBlocked(it.id.value)) it.consume()
                 }
@@ -80,7 +69,6 @@ internal fun Modifier.pdfPenInputGuard(
 }
 
 private const val PAGE_RETURN_DURATION_MS = 120
-private val HELD_PAGE_SWIPE_DISTANCE = 48.dp
 
 /** Puts the page back that the resting hand was dragging when the pen arrived. */
 internal suspend fun PagerState.returnToSettledPage() {

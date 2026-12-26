@@ -1,8 +1,5 @@
 package com.aryan.reader.pdf
 
-import kotlin.math.abs
-import kotlin.math.hypot
-
 /**
  * How long after the pen last touched or hovered over the page a new touch is still
  * treated as the resting hand.
@@ -15,8 +12,6 @@ internal data class PdfInputPointer(
     val id: Long,
     val kind: PdfInputPointerKind,
     val pressed: Boolean,
-    val x: Float = 0f,
-    val y: Float = 0f,
 )
 
 /**
@@ -60,15 +55,14 @@ internal class PdfPenInputPolicy(
     private var isPenInUse = false
 
     /**
-     * While true the page stays where it is: one finger never scrolls, pans, zooms or turns it, and
-     * only a two-finger horizontal swipe turns the page. The pen and a drawing finger are not
-     * affected. Off unless a full-screen writing mode asks for it.
+     * Full screen: the page stays where it is. One finger or a resting hand never scrolls, pans, zooms
+     * or turns it; two fingers still do. Whatever moves the page reads this for every event, so text
+     * boxes, selection handles and links keep getting single fingers.
      */
     var isPageHeld = false
-    private val heldTouchStarts = mutableMapOf<Long, PdfInputPointer>()
-    private var isHeldGestureBlocked = false
-    private var canHeldSwipeTurnPage = false
-    private var lastHeldTouchUpMillis: Long? = null
+
+    /** Zoom and position stay as they are. Page turns and scrolling through the document go on. */
+    var isZoomLocked = false
 
     private var strokePointerId: Long? = null
     private var strokePointerKind = PdfInputPointerKind.OTHER
@@ -137,7 +131,6 @@ internal class PdfPenInputPolicy(
         pressedTouches.clear()
         rejectedTouches.clear()
         liftedTouches.clear()
-        clearHeldGesture()
     }
 
     private fun isPenActive(uptimeMillis: Long): Boolean {
@@ -150,82 +143,8 @@ internal class PdfPenInputPolicy(
 
     fun isTouchRejected(pointerId: Long): Boolean = pointerId in rejectedTouches
 
-    /** Whether the page has to ignore this touch: it is the palm, or the page is held. */
-    fun isTouchBlocked(pointerId: Long): Boolean =
-        pointerId in rejectedTouches || (isHeldGestureBlocked && pointerId in heldTouchStarts)
-
-    /**
-     * Applies [isPageHeld] to the touches of an event that [onPointerEvent] has already seen.
-     *
-     * Returns the page turn a two-finger swipe asks for: 1 for the next page, -1 for the previous
-     * one, 0 for none. One gesture turns at most one page.
-     */
-    fun onHeldPageEvent(
-        pointers: List<PdfInputPointer>,
-        uptimeMillis: Long,
-        touchSlopPx: Float,
-        swipeDistancePx: Float,
-        doubleTapTimeoutMillis: Long,
-    ): Int {
-        // Cleared on the event after the lift, so that the lift is still blocked.
-        val touches = pointers.filter { it.kind == PdfInputPointerKind.TOUCH }
-        val isGestureOver = heldTouchStarts.keys.none { id ->
-            id in pressedTouches || touches.any { it.id == id }
-        }
-        if (isGestureOver || !isPageHeld) clearHeldGesture()
-        if (!isPageHeld) return 0
-
-        val pressed = touches.filter { it.pressed }
-        if (touches.isNotEmpty() && pressedTouches.isEmpty()) lastHeldTouchUpMillis = uptimeMillis
-
-        val newTouches = pressed.filter { it.id !in heldTouchStarts }
-        if (newTouches.isNotEmpty()) {
-            val lastUp = lastHeldTouchUpMillis
-            // The second tap of a double tap would zoom.
-            if (heldTouchStarts.isEmpty() && lastUp != null && uptimeMillis - lastUp <= doubleTapTimeoutMillis) {
-                isHeldGestureBlocked = true
-            }
-            newTouches.forEach { heldTouchStarts[it.id] = it }
-            // Every finger is measured from the moment the last one landed.
-            pressed.forEach { heldTouchStarts[it.id] = it }
-            canHeldSwipeTurnPage = heldTouchStarts.size == 2
-        }
-
-        if (pressedTouches.size > 1) {
-            isHeldGestureBlocked = true
-        } else {
-            val drawsWithFinger = strokePointerId != null && strokePointerKind == PdfInputPointerKind.TOUCH
-            if (drawsWithFinger) {
-                isHeldGestureBlocked = false
-                return 0
-            }
-            if (pressed.any { movedBy(it).let { (dx, dy) -> hypot(dx, dy) > touchSlopPx } }) {
-                isHeldGestureBlocked = true
-            }
-        }
-
-        if (!canHeldSwipeTurnPage || pressed.size != 2 || pressed.any { it.id in rejectedTouches }) return 0
-        val (firstDx, firstDy) = movedBy(pressed[0])
-        val (secondDx, secondDy) = movedBy(pressed[1])
-        val dx = (firstDx + secondDx) / 2f
-        val dy = (firstDy + secondDy) / 2f
-        // Both fingers have to travel, or one side of a pinch would count as a swipe.
-        val bothSwipe = firstDx * secondDx > 0f && minOf(abs(firstDx), abs(secondDx)) > swipeDistancePx / 2f
-        if (!bothSwipe || abs(dx) <= swipeDistancePx || abs(dx) <= abs(dy) * 1.5f) return 0
-        canHeldSwipeTurnPage = false
-        return if (dx < 0f) 1 else -1
-    }
-
-    private fun movedBy(touch: PdfInputPointer): Pair<Float, Float> {
-        val start = heldTouchStarts[touch.id] ?: return 0f to 0f
-        return touch.x - start.x to touch.y - start.y
-    }
-
-    private fun clearHeldGesture() {
-        heldTouchStarts.clear()
-        isHeldGestureBlocked = false
-        canHeldSwipeTurnPage = false
-    }
+    /** Whether the page has to ignore this touch, because it is the palm. */
+    fun isTouchBlocked(pointerId: Long): Boolean = pointerId in rejectedTouches
 
     /** While annotating, fingers move the page instead of drawing on it. */
     fun fingersNavigate(isStylusOnlyMode: Boolean): Boolean =

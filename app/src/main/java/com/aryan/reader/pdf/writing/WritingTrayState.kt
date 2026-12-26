@@ -55,6 +55,7 @@ internal data class WritingSettings(
     /** 0..1 */
     val volume: Float = 1f,
     val fingersWrite: Boolean = false,
+    val zoomLocked: Boolean = false,
     val pressure: SharedPdfPressureSensitivity = SharedPdfPressureSensitivity.NORMAL,
 )
 

@@ -54,16 +54,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.splineBasedDecay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -173,8 +169,6 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -211,6 +205,23 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import com.aryan.reader.pdf.view.FullScreenToolbarButton
+import com.aryan.reader.pdf.view.PageCamera
+import com.aryan.reader.pdf.view.PageGestureRules
+import com.aryan.reader.pdf.view.PageInsets
+import com.aryan.reader.pdf.view.PageSpace
+import com.aryan.reader.pdf.view.PageTransform
+import com.aryan.reader.pdf.view.PageViewActions
+import com.aryan.reader.pdf.view.PageViewControls
+import com.aryan.reader.pdf.view.PageViewModel
+import com.aryan.reader.pdf.view.PlacePage
+import com.aryan.reader.pdf.view.automaticPageSpread
+import com.aryan.reader.pdf.view.pageGestures
+import com.aryan.reader.pdf.view.restInsets
+import com.aryan.reader.ui.theme.EpistemeMotion
+import androidx.compose.ui.platform.LocalConfiguration
+import com.aryan.reader.shared.ui.rememberReaderMotionPolicy
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.aryan.reader.pdf.writing.PageTurnSounds
 import com.aryan.reader.pdf.writing.PdfWritingSounds
 import com.aryan.reader.pdf.writing.ToolLook
@@ -277,7 +288,6 @@ import com.aryan.reader.shared.ui.animatedPadding
 import com.aryan.reader.shared.ui.rememberAnimatedDpState
 import com.aryan.reader.shared.ui.DebugMarketingTheme
 import com.aryan.reader.shared.ui.DebugMarketingThemeState
-import com.aryan.reader.shared.ui.launchScrollPhysics
 import com.aryan.reader.SummaryCacheManager
 import com.aryan.reader.TtsSettingsSheet
 import com.aryan.reader.TtsWordReplacementsSheet
@@ -357,8 +367,6 @@ import com.aryan.reader.shared.pdf.RealisticPdfPageTurnAnimationSpec
 import com.aryan.reader.shared.pdf.pdfPaginatedPagePaperColor
 import com.aryan.reader.shared.pdf.pdfPaginatedViewerBackgroundColor
 import com.aryan.reader.shared.pdf.shouldPlayRealisticPdfPageTurn
-import com.aryan.reader.shared.pdf.PDF_MAX_ZOOM_SCALE
-import com.aryan.reader.shared.pdf.pdfDoubleTapTargetScale
 import com.aryan.reader.shared.pdf.isPdfTextDockSideDocked
 import com.aryan.reader.shared.pdf.isPdfTextDockTopAnchored
 import com.aryan.reader.shared.pdf.SharedPdfSideWheelWidth
@@ -501,7 +509,7 @@ fun PdfViewerScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    var displayMode by remember { mutableStateOf(loadDisplayMode(context)) }
+    var displayMode by remember { mutableStateOf(loadInitialDisplayMode(context)) }
     var tapToNavigateEnabled by remember { mutableStateOf(loadTapToNavigateSetting(context)) }
     var pageTurnAnimationEnabled by remember { mutableStateOf(loadPageTurnAnimationSetting(context)) }
     var showThemePanel by remember { mutableStateOf(false) }
@@ -539,7 +547,17 @@ fun PdfViewerScreen(
     var showTopToolbar by remember { mutableStateOf(loadPdfTopToolbarVisible(context)) }
     var showBottomToolbar by remember { mutableStateOf(loadPdfBottomToolbarVisible(context)) }
     var showVisualOptionsSheet by remember { mutableStateOf(false) }
-    var pdfPageSpreadMode by remember { mutableStateOf(loadPdfPageSpreadMode(context)) }
+    val smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
+    val windowSize = LocalWindowInfo.current.containerSize
+    var pdfPageSpreadMode by remember {
+        mutableStateOf(
+            if (loadPdfPageViewChosen(context)) {
+                loadPdfPageSpreadMode(context)
+            } else {
+                automaticPageSpread(smallestScreenWidthDp, windowSize.width.toFloat(), windowSize.height.toFloat())
+            }
+        )
+    }
     var pdfFirstPageStandaloneInSpread by remember { mutableStateOf(loadPdfFirstPageStandaloneInSpread(context)) }
     var pendingPaginationSpreadRestorePage by remember { mutableStateOf<Int?>(null) }
     var screenOrientationMode by remember { mutableStateOf(loadReaderScreenOrientationMode(context)) }
@@ -628,7 +646,8 @@ fun PdfViewerScreen(
     val toolSettings by annotationSettingsRepo.settings.collectAsStateWithLifecycle()
     val ttsController = ttsControllerOverride ?: rememberTtsController()
     val ttsState by ttsController.ttsState.collectAsStateWithLifecycle()
-    val surfaceState = remember { PdfViewerSurfaceState() }
+    val pageCameraScope = rememberCoroutineScope()
+    val surfaceState = remember { PdfViewerSurfaceState().apply { camera = PageCamera(pageCameraScope) } }
     val documentSetup = remember(
         uiState,
         pdfUri,
@@ -880,7 +899,7 @@ private fun PdfTopOverlayInsetDriver(surfaceState: PdfViewerSurfaceState) {
     val systemUiMode by surfaceState.systemUiMode
     val statusBarHeightDp by surfaceState.statusBarHeightDp
     val isPdfTabStripVisible by surfaceState.isPdfTabStripVisible
-    val showStandardBars = showBars && !surfaceState.isTextToolInUse
+    val showStandardBars = showBars && !surfaceState.hidesBars
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val isSplitPane = surfaceState.isSplitPane
     val targetTopOverlayInset = remember(
@@ -933,7 +952,7 @@ private fun PdfScrollLimitDriver(surfaceState: PdfViewerSurfaceState) {
     val showBars by surfaceState.showBars
     val isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
     val trayRoom = surfaceState.trayRoom.scroll.dp
-    val showStandardBars = showBars && !surfaceState.isTextToolInUse
+    val showStandardBars = showBars && !surfaceState.hidesBars
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     val imeHeight = WindowInsets.ime.getBottom(density)
     val bottomScrollLimitPx = remember(
@@ -1120,7 +1139,6 @@ private fun PdfViewerScreenContent(
     var paginationDraggingBoxId by surfaceState.paginationDraggingBoxId
     val showBanner = surfaceState.showBanner
     val onOcrStateChange = surfaceState.onOcrStateChange
-    var showZoomIndicator by surfaceState.showZoomIndicator
     var bookmarks by surfaceState.bookmarks
     var showPenPlayground by surfaceState.showPenPlayground
     var isEditMode by surfaceState.isEditMode
@@ -1152,7 +1170,7 @@ private fun PdfViewerScreenContent(
     // Keep all chrome visibility derived from the state this composable observes. The setup
     // sibling also computes this value for system UI effects, but its plain bridge snapshot can
     // otherwise lag behind a document tap during the same frame.
-    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
+    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool()) && !surfaceState.isFullScreen
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by surfaceState.readerBrightnessSettings
@@ -2130,7 +2148,7 @@ private fun PdfViewerScreenContent(
                     }
                     selectedTextBoxId = null
                 } else {
-                    if (!(isMusicianMode && isAutoScrollModeActive))  {
+                    if (!(isMusicianMode && isAutoScrollModeActive) && !surfaceState.isFullScreen) {
                         val showBarsBeforeTap = showBars
                         showBars = !showBars
                         Timber.tag("PdfToolbarTrace").d(
@@ -2428,17 +2446,6 @@ private fun PdfViewerScreenContent(
                 verticalReaderState.currentPage
             }
             bookmarks.any { it.pageIndex == currentPage }
-        }
-    }
-
-    val zoomIndicatorPercentage = pdfZoomIndicatorPercent(currentPageScale)
-    LaunchedEffect(zoomIndicatorPercentage) {
-        if (shouldShowPdfZoomIndicator(zoomIndicatorPercentage)) {
-            showZoomIndicator = true
-            delay(1500)
-            showZoomIndicator = false
-        } else {
-            showZoomIndicator = false
         }
     }
 
@@ -4042,65 +4049,11 @@ private fun PdfViewerScreenContent(
         pdfSpreadSettings.pageSpreadMode,
         pdfSpreadSettings.pdfFirstPageStandaloneInSpread
     ) {
-        if (displayMode == DisplayMode.PAGINATION) {
-            val nextPageScale = currentPageScaleAfterPdfPageChange(
-                displayMode = displayMode,
-                isScrollLocked = isScrollLocked,
-                lockedState = lockedState,
-                currentActiveScale = currentActiveScale
-            )
-            pdfSplitZoomDiag(
-                "pag.pageChangeScaleReset $currentDiagPaneContext page=$currentPage " +
-                    "currentScale=${currentActiveScale.diagF()} nextPageScale=${nextPageScale.diagF()} " +
-                    "locked=$isScrollLocked lockedState=${lockedState != null}"
-            )
-            currentPageScale = nextPageScale
-            val isCurrentTwoPageSpread =
-                PdfSpreadLayout.visiblePageIndices(currentPage, totalDisplayPages, pdfSpreadSettings).size > 1
-            if (isCurrentTwoPageSpread) {
-                val currentLockedState = lockedState
-                val nextPageOffset = if (isScrollLocked && currentLockedState != null) {
-                    Offset(currentLockedState.second, currentLockedState.third)
-                } else {
-                    Offset.Zero
-                }
-                currentActiveScale = nextPageScale
-                currentActiveOffset = nextPageOffset
-            } else if (!isScrollLocked) {
-                pdfSplitZoomDiag(
-                    "pag.resetToBase $currentDiagPaneContext page=$currentPage " +
-                        "wasScale=${currentActiveScale.diagF()} reason=nonSpreadPageChange"
-                )
-                currentActiveScale = 1f
-                currentActiveOffset = Offset.Zero
-            }
+        // A new page starts fitted, unless one of the locks keeps the view.
+        if (displayMode == DisplayMode.PAGINATION && !isScrollLocked && !surfaceState.isZoomLocked) {
+            surfaceState.camera.fitPage()
         }
         ocrUsedForCurrentPageTts = false
-    }
-
-    LaunchedEffect(resetZoomTrigger) {
-        if (
-            resetZoomTrigger != 0L &&
-            displayMode == DisplayMode.PAGINATION &&
-            PdfSpreadLayout.visiblePageIndices(currentPage, totalDisplayPages, pdfSpreadSettings).size > 1 &&
-            currentActiveScale > 1f &&
-            !isScrollLocked
-        ) {
-            pdfSplitZoomDiag(
-                "pag.resetZoomTrigger $currentDiagPaneContext from=${currentActiveScale.diagF()} " +
-                    "page=$currentPage trigger=$resetZoomTrigger"
-            )
-            val startScale = currentActiveScale
-            val startOffset = currentActiveOffset
-            Animatable(0f).animateTo(1f, animationSpec = tween(durationMillis = 300)) {
-                currentActiveScale = androidx.compose.ui.util.lerp(startScale, 1f, value)
-                currentActiveOffset = lerp(startOffset, Offset.Zero, value)
-                currentPageScale = currentActiveScale
-            }
-            currentActiveScale = 1f
-            currentActiveOffset = Offset.Zero
-            currentPageScale = 1f
-        }
     }
 
     DisposableEffect(Unit) {
@@ -4634,7 +4587,6 @@ private fun PdfViewerScreenContent(
         surfaceState.tabStateMap = tabStateMap
         surfaceState.reflowProgressValue = reflowProgressValue
         surfaceState.annotationSettingsRepo = annotationSettingsRepo
-        surfaceState.zoomIndicatorPercentage = zoomIndicatorPercentage
         surfaceState.toolSettings = toolSettings
         surfaceState.onInsertTextBox = onInsertTextBox
         surfaceState.onTextBoxCreateAt = onTextBoxCreateAtTap
@@ -5759,6 +5711,7 @@ private fun PdfViewerScreenOverlays(surfaceState: PdfViewerSurfaceState) {
                 pendingPaginationSpreadRestorePage = currentPage
                 pdfPageSpreadMode = mode
                 savePdfPageSpreadMode(context, mode)
+                savePdfPageViewChosen(context)
             },
             onFirstPageStandaloneInSpreadChange = { enabled ->
                 pendingPaginationSpreadRestorePage = currentPage
@@ -6024,6 +5977,9 @@ private fun PdfViewerDocumentSetup(
         lockedState = savedLockedState
         currentActiveScale = activeCamera.first
         currentActiveOffset = activeCamera.second
+        if (savedIsScrollLocked && savedLockedState != null && displayMode == DisplayMode.PAGINATION) {
+            surfaceState.camera.show(PageTransform(activeCamera.first, activeCamera.second))
+        }
         pdfSplitZoomDiag(
             "cam.restoreLock bookId=$bookId view=${displayMode.name} locked=$savedIsScrollLocked " +
                 "scale=${activeCamera.first.diagF()} offset=(${activeCamera.second.x.diagF()},${activeCamera.second.y.diagF()})"
@@ -6100,7 +6056,6 @@ private fun PdfViewerDocumentSetup(
     }
     val onOcrStateChange: (Boolean) -> Unit = {}
 
-    var showZoomIndicator by remember { mutableStateOf(false) }
     // Restore cached bookmarks for the selected book when returning to a tab;
     // otherwise a stale snapshot would wipe good in-memory state (#556).
     var bookmarks by remember(effectivePdfUri) {
@@ -6275,7 +6230,7 @@ private fun PdfViewerDocumentSetup(
     }
 
     val window = (view.context as? Activity)?.window
-    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
+    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool()) && !surfaceState.isFullScreen
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by remember { mutableStateOf(loadReaderBrightnessSettings(context)) }
@@ -6329,7 +6284,8 @@ private fun PdfViewerDocumentSetup(
             systemBarIconFlags.lightNavigationBarAppearance ?: initialIsAppearanceLightNavigationBars
     }
 
-    LaunchedEffect(systemUiMode, showStandardBars, isSplitPane, ownsPaneGlobals) {
+    val isFullScreen = surfaceState.isFullScreen
+    LaunchedEffect(systemUiMode, showStandardBars, isSplitPane, ownsPaneGlobals, isFullScreen) {
         if (!ownsPaneGlobals) return@LaunchedEffect
         if (window != null) {
             val insetsController = WindowCompat.getInsetsController(window, view)
@@ -6337,7 +6293,9 @@ private fun PdfViewerDocumentSetup(
             // system navigation bar hides away (a swipe reveals it
             // transiently). The status bar stays visible for the workspace
             // toolbar above the panes.
-            val visibility = if (isSplitPane) {
+            val visibility = if (isFullScreen) {
+                MobileReaderSystemBarsVisibility(statusBarsVisible = false, navigationBarsVisible = false)
+            } else if (isSplitPane) {
                 MobileReaderSystemBarsVisibility(statusBarsVisible = true, navigationBarsVisible = false)
             } else {
                 mobilePdfSystemBarsVisibility(systemUiMode, showStandardBars)
@@ -6565,6 +6523,20 @@ private fun PdfViewerDocumentSetup(
                 DisplayMode.PAGINATION -> currentPaginationDisplayPage()
                 DisplayMode.VERTICAL_SCROLL -> verticalReaderState.currentPage
             }
+        }
+    }
+
+    // Follows a turned tablet until the reader chooses a view.
+    val areaSize = LocalWindowInfo.current.containerSize
+    val automaticSpread = automaticPageSpread(
+        LocalConfiguration.current.smallestScreenWidthDp,
+        areaSize.width / (if (isSplitPane) 2f else 1f),
+        areaSize.height.toFloat(),
+    )
+    LaunchedEffect(automaticSpread) {
+        if (pdfPageSpreadMode != automaticSpread && !loadPdfPageViewChosen(context)) {
+            pendingPaginationSpreadRestorePage = currentPage
+            pdfPageSpreadMode = automaticSpread
         }
     }
 
@@ -6844,7 +6816,6 @@ private fun PdfViewerDocumentSetup(
     surfaceState.paginationDraggingBoxId = pdfViewerMutableValue({ paginationDraggingBoxId }, { paginationDraggingBoxId = it })
     surfaceState.showBanner = PdfViewerBanner { message, isError, isPersistent -> showBanner(message, isError, isPersistent) }
     surfaceState.onOcrStateChange = onOcrStateChange
-    surfaceState.showZoomIndicator = pdfViewerMutableValue({ showZoomIndicator }, { showZoomIndicator = it })
     surfaceState.bookmarks = pdfViewerMutableValue({ bookmarks }, { bookmarks = it })
     surfaceState.persistBookmarksNow = { updatedBookmarks ->
         // Drawer rename/delete are explicit user edits: bypass the wipe guard.
@@ -7009,26 +6980,63 @@ internal class PdfViewerTextBoxSurfaceState {
  */
 @Stable
 private class PdfViewerSurfaceState {
-    /** Two-finger swipe on a held page: moves by one page, or by one spread in two-page view. */
-    fun turnHeldPage(direction: Int) {
-        val mode by displayMode
-        val targetPage = if (mode == DisplayMode.PAGINATION) {
-            val current = currentPaginationDisplayPage()
-            if (direction > 0) {
-                PdfSpreadLayout.nextPageIndex(current, totalDisplayPages, pdfSpreadSettings)
-            } else {
-                PdfSpreadLayout.previousPageIndex(current, totalDisplayPages, pdfSpreadSettings)
-            }
+    lateinit var camera: PageCamera
+
+    var isFullScreen: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    var isZoomLocked: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var wasTrayFolded = false
+
+    /** The bars come back as they were, because they are only covered up, never changed. */
+    fun showFullScreen(isFull: Boolean) {
+        if (isFull == isFullScreen) return
+        tray.panel = null
+        if (isFull) {
+            wasTrayFolded = isDockMinimized.value
+            isPageSliderVisible.value = false
+        }
+        isDockMinimized.value = isFull || wasTrayFolded
+        penInputPolicy.isPageHeld = isFull
+        isFullScreen = isFull
+    }
+
+    @Composable
+    fun pageRestInsets(): PageInsets {
+        val density = LocalDensity.current
+        val hasSystemBars = systemUiMode.value != SystemUiMode.HIDDEN && !isSplitPane
+        val tabs = if (isPdfTabStripVisible.value) PdfTabStripHeight else 0.dp
+        val width = LocalWindowInfo.current.containerSize.width / density.density
+        val insets = restInsets(
+            statusBar = if (hasSystemBars) statusBarHeightDp.value.value else 0f,
+            topBar = if (isTopToolbarEnabled.value) 56f + tabs.value else 0f,
+            bottomBar = if (isBottomToolbarEnabled.value) 56f else 0f,
+            navigationBar = if (hasSystemBars) navBarHeight.value / density.density else 0f,
+            tray = trayRoom(TraySpace(width, 800f), TrayEdge.BOTTOM, isFolded = true).scroll,
+        )
+        return PageInsets(insets.top * density.density, insets.bottom * density.density, insets.side * density.density)
+    }
+
+    fun lockZoom(isLocked: Boolean) {
+        penInputPolicy.isZoomLocked = isLocked
+        isZoomLocked = isLocked
+    }
+
+    fun fitPage() {
+        lockZoom(false)
+        if (displayMode.value == DisplayMode.PAGINATION) camera.fitPage() else resetZoomTrigger.value = System.currentTimeMillis()
+    }
+
+    /** Towards the right side for 1, the left side for -1. Which page that is depends on the reading direction. */
+    fun turnTowards(side: Int) {
+        val direction = if (rightToLeftPagination.value) -side else side
+        val current = currentPaginationDisplayPage()
+        val target = if (direction > 0) {
+            PdfSpreadLayout.nextPageIndex(current, totalDisplayPages, pdfSpreadSettings)
         } else {
-            verticalReaderState.currentPage + direction
+            PdfSpreadLayout.previousPageIndex(current, totalDisplayPages, pdfSpreadSettings)
         }
-        coroutineScope.launch {
-            if (mode == DisplayMode.PAGINATION) {
-                animatePaginationToDisplayPage(targetPage)
-            } else {
-                verticalReaderState.scrollToPage(targetPage.coerceIn(0, (totalDisplayPages - 1).coerceAtLeast(0)))
-            }
-        }
+        if (target != current) coroutineScope.launch { animatePaginationToDisplayPage(target) }
     }
 
     /** Undoes what a palm drew or erased before the pen landed. */
@@ -7174,6 +7182,7 @@ private class PdfViewerSurfaceState {
     var trayRoom: TrayRoom by androidx.compose.runtime.mutableStateOf(TrayRoom())
 
     val isTextToolInUse: Boolean get() = writingHidesBars(isEditMode.value, selectedTool.value)
+    val hidesBars: Boolean get() = isTextToolInUse || isFullScreen
 
     /** While the tray is folded fingers read, whatever they may do otherwise. */
     val fingersOnlyRead: Boolean get() = isStylusOnlyMode.value || isDockMinimized.value
@@ -7215,7 +7224,7 @@ private class PdfViewerSurfaceState {
     fun foldPenTray(isFolded: Boolean) {
         tray.panel = null
         isDockMinimized.value = isFolded
-        savePenTrayFolded(context, isFolded)
+        if (!isFullScreen) savePenTrayFolded(context, isFolded)
     }
     lateinit var viewConfiguration: androidx.compose.ui.platform.ViewConfiguration
     lateinit var currentActiveScale: PdfViewerMutableValue<Float>
@@ -7387,8 +7396,6 @@ private class PdfViewerSurfaceState {
     lateinit var annotationSettingsRepo: AnnotationSettingsRepository
     lateinit var isDockMinimized: PdfViewerMutableValue<Boolean>
     var lastPenTool: InkType by androidx.compose.runtime.mutableStateOf(InkType.PEN)
-    lateinit var showZoomIndicator: PdfViewerMutableValue<Boolean>
-    var zoomIndicatorPercentage: Int by mutableStateOf(0)
     var toolSettings: AnnotationToolSettings by androidx.compose.runtime.mutableStateOf(AnnotationToolSettings())
     lateinit var onInsertTextBox: () -> Unit
     /**
@@ -7794,7 +7801,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                         surfaceState.coroutineScope.launch { pagerState.returnToSettledPage() }
                     }
                 },
-                onHeldPageTurn = { direction -> surfaceState.turnHeldPage(direction) },
             )
     ) {
         val documentPresentation = selectMobilePdfDocumentPresentation(
@@ -7843,6 +7849,24 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                 // so a page-owned background would leave this area to the
                                 // app theme instead of the PDF reader theme.
                                 .background(pdfPaginatedViewerBackgroundColor(activeTheme))
+                                .pageGestures(
+                                    camera = surfaceState.camera,
+                                    policy = surfaceState.penInputPolicy,
+                                    rules = {
+                                        PageGestureRules(
+                                            isZoomLocked = surfaceState.isZoomLocked,
+                                            isHeld = surfaceState.isFullScreen,
+                                            mayPanWithOneFinger = !surfaceState.isScrollLocked.value &&
+                                                (!surfaceState.isDrawingActive ||
+                                                    surfaceState.penInputPolicy.fingersNavigate(surfaceState.fingersOnlyRead)),
+                                            isZoomed = surfaceState.camera.isZoomed,
+                                        )
+                                    },
+                                    onSwipe = { side -> surfaceState.turnTowards(-side) },
+                                    onZoomIsLocked = {
+                                        surfaceState.showBanner(surfaceState.context.getString(R.string.reader_zoom_is_locked))
+                                    },
+                                )
                         ) {
                             // Draw-phase state: the curl's fold corner Y. Held as a
                             // state object and passed to pages as a provider so the
@@ -7854,7 +7878,8 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                             // the realistic page turn is enabled.
                             val pageTurnTouchYState = remember { mutableStateOf<Float?>(null) }
                             val paginationUserScrollEnabled =
-                                (currentPageScale == 1f || (isScrollLocked && displayMode == DisplayMode.PAGINATION)) &&
+                                (currentPageScale == 1f || isScrollLocked || surfaceState.isZoomLocked) &&
+                                    !surfaceState.isFullScreen &&
                                     !isTtsPlayingOrLoading &&
                                     !searchState.isSearchActive &&
                                     !isPageSliderVisible &&
@@ -7972,7 +7997,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                         val verticalStatusBarHeightDp = surfaceState.statusBarHeightDp.value
                         val padVerticalBelowStatusBar = shouldPadPdfVerticalContentBelowStatusBar(
                             mode = verticalSystemUiMode,
-                            standardReaderChromeVisible = verticalShowBars && !surfaceState.isTextToolInUse,
+                            standardReaderChromeVisible = verticalShowBars && !surfaceState.hidesBars,
                             isVerticalMode = true,
                             isSplitPane = surfaceState.isSplitPane,
                         )
@@ -8932,7 +8957,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         // can otherwise lag behind a tap handled by the document viewport.
         var isTopToolbarEnabled by surfaceState.isTopToolbarEnabled
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.hidesBars
         val showTopBar = showStandardBars && isTopToolbarEnabled
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         LaunchedEffect(showBars, isEditMode, ownsPaneGlobals) {
@@ -9239,6 +9264,10 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         bottomTools = bottomTools,
         isScrollLocked = isScrollLocked,
         isPenTrayShown = !surfaceState.isDockMinimized.value,
+        // The place for "Add page" and "Paper" is in front of full screen, in this order.
+        pageActions = {
+            if (!isSplitPane) FullScreenToolbarButton { surfaceState.showFullScreen(true) }
+        },
         displayMode = displayMode,
         isRightToLeftPagination = rightToLeftPagination,
         isKeepScreenOn = isKeepScreenOn,
@@ -9326,7 +9355,12 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                 savePageTurnAnimationSetting(context, pageTurnAnimationEnabled)
             }
         },
-        onChangeDisplayMode = { if (ownsPaneGlobals) displayMode = it },
+        onChangeDisplayMode = {
+            if (ownsPaneGlobals) {
+                displayMode = it
+                savePdfPageViewChosen(context)
+            }
+        },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {
                 rightToLeftPagination = enabled
@@ -9702,7 +9736,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showBubbleZoomDownloadDialog by surfaceState.showBubbleZoomDownloadDialog
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.hidesBars
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isHighlightingLoading by surfaceState.isHighlightingLoading
         val isOss = surfaceState.isOss
@@ -9890,16 +9924,66 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
     }
     SideEffect { surfaceState.trayRoom = room }
     if (!canWrite) return
+    PdfPageViewLayer(surfaceState, insets.first)
     val actions = remember(surfaceState, sounds) { PdfWritingActions(surfaceState, sounds) }
     AnimatedVisibility(visible = !isPageBusy, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         WritingTray(pdfTrayModel(surfaceState, sounds), actions, surfaceState.tray, Modifier, insets.first, insets.second)
     }
 }
 
+/** Zoom lock and full screen controls. */
+@Composable
+private fun PdfPageViewLayer(surfaceState: PdfViewerSurfaceState, topInset: Dp) {
+    val isPages = surfaceState.displayMode.value == DisplayMode.PAGINATION
+    val camera = surfaceState.camera
+    SideEffect {
+        camera.onRest = { shown, zoom ->
+            if (surfaceState.displayMode.value == DisplayMode.PAGINATION) {
+                surfaceState.currentActiveScale.value = shown.scale
+                surfaceState.currentActiveOffset.value = shown.offset
+                surfaceState.currentPageScale.value = zoom
+            }
+        }
+    }
+    LaunchedEffect(isPages) { if (isPages) camera.onRest(camera.transform, camera.state.zoom) }
+    val percent by remember(isPages) {
+        derivedStateOf {
+            ((if (isPages) camera.state.zoom else surfaceState.currentPageScale.value) * 100f).roundToInt()
+        }
+    }
+    val pager = surfaceState.pagerState
+    val isRightToLeft = surfaceState.rightToLeftPagination.value
+    val hasNext = pager.currentPage < pager.pageCount - 1
+    val hasPrevious = pager.currentPage > 0
+    PageViewControls(
+        model = PageViewModel(
+            isFullScreen = surfaceState.isFullScreen,
+            isZoomLocked = surfaceState.isZoomLocked,
+            zoomPercent = percent,
+            canGoLeft = if (isRightToLeft) hasNext else hasPrevious,
+            canGoRight = if (isRightToLeft) hasPrevious else hasNext,
+            hasPageArrows = isPages,
+            isWriting = surfaceState.tray.isWriting,
+        ),
+        actions = remember(surfaceState) {
+            object : PageViewActions {
+                override fun leaveFullScreen() = surfaceState.showFullScreen(false)
+                override fun toggleZoomLock() = surfaceState.lockZoom(!surfaceState.isZoomLocked)
+                override fun fitPage() = surfaceState.fitPage()
+                override fun turn(side: Int) = surfaceState.turnTowards(side)
+            }
+        },
+        topInset = if (surfaceState.isFullScreen) (-3).dp else topInset,
+    )
+    BackHandler(enabled = surfaceState.isFullScreen) { surfaceState.showFullScreen(false) }
+}
+
 /** What the reader's bars and the system take at the top and at the bottom. */
 @Composable
 private fun pdfTrayInsets(surfaceState: PdfViewerSurfaceState): Pair<Dp, Dp> {
-    val hasBars = surfaceState.showBars.value && !surfaceState.isTextToolInUse
+    // Room for the buttons that stay at the top.
+    if (surfaceState.isFullScreen) return 64.dp to 0.dp
+    val hasBars = surfaceState.showBars.value && !surfaceState.hidesBars
     val hasBottomBar = hasBars && surfaceState.isBottomToolbarEnabled.value
     val mode = surfaceState.systemUiMode.value
     val statusBar = if (surfaceState.isSplitPane || mode != SystemUiMode.DEFAULT) 0.dp else surfaceState.statusBarHeightDp.value
@@ -9940,6 +10024,7 @@ private fun pdfTrayModel(surfaceState: PdfViewerSurfaceState, sounds: PdfWriting
             soundsOn = sounds.isOn,
             volume = sounds.volume,
             fingersWrite = !surfaceState.isStylusOnlyMode.value,
+            zoomLocked = surfaceState.isZoomLocked,
             pressure = tools.getPressureSensitivity(),
         ),
         hiddenTools = if (surfaceState.displayMode.value == DisplayMode.PAGINATION) setOf(InkType.SELECT) else emptySet(),
@@ -10004,6 +10089,7 @@ private class PdfWritingActions(
     override fun changeSettings(settings: WritingSettings) {
         sounds.change(settings.soundsOn, settings.volume)
         if (settings.fingersWrite == surfaceState.isStylusOnlyMode.value) surfaceState.letFingersWrite(settings.fingersWrite)
+        if (settings.zoomLocked != surfaceState.isZoomLocked) surfaceState.lockZoom(settings.zoomLocked)
         if (settings.pressure != surfaceState.toolSettings.getPressureSensitivity()) {
             repository.updatePressureSensitivity(settings.pressure)
         }
@@ -10047,7 +10133,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showTtsSettingsSheet by surfaceState.showTtsSettingsSheet
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.hidesBars
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isAutoPagingForTts by surfaceState.isAutoPagingForTts
         var dockLocation by surfaceState.dockLocation
@@ -10062,8 +10148,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         val penPalette = surfaceState.penPalette
         val annotationSettingsRepo = surfaceState.annotationSettingsRepo
         var isDockMinimized by surfaceState.isDockMinimized
-        var showZoomIndicator by surfaceState.showZoomIndicator
-        val zoomIndicatorPercentage = surfaceState.zoomIndicatorPercentage
         val toolSettings = surfaceState.toolSettings
         val onInsertTextBox = surfaceState.onInsertTextBox
         val customFonts = surfaceState.customFonts
@@ -10135,22 +10219,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                 contentDescription = stringResource(R.string.content_desc_scroll_to_reading_page)
             )
         }
-    }
-
-    AnimatedVisibility(
-        visible = showZoomIndicator,
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = 88.dp, end = 16.dp),
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        ZoomPercentageIndicator(
-            percentage = zoomIndicatorPercentage,
-            onResetZoomClick = {
-                resetZoomTrigger = System.currentTimeMillis()
-            }
-        )
     }
 
     // Text formatting dock: always composed in TEXT edit mode so physical,
@@ -11173,13 +11241,41 @@ private fun PdfViewerPaginationPage(
         abs(pagerState.currentPage - pagerPageIndex) <= 1
     }
     val isActivePagerPage = pagerState.currentPage == pagerPageIndex
-    val useSharedSpreadZoom = spreadPageIndices.size > 1
-    val latestSpreadScale = rememberUpdatedState(currentActiveScale)
-    val latestSpreadOffset = rememberUpdatedState(currentActiveOffset)
+    val camera = surfaceState.camera
     val spreadPageGap = if (showVerticalPageGap) 8.dp else 0.dp
     val spreadPageGapPx = with(density) { spreadPageGap.toPx() }
     val spreadPageCount = spreadPageIndices.size
-    var spreadPanFlingJob by remember { mutableStateOf<Job?>(null) }
+    val spreadSlotWidths = remember(
+        spreadPageIndices, boxMaxWidthFloat, boxMaxHeightFloat, spreadPageGapPx, displayPageRatios
+    ) {
+        spreadPageIndices.map { displayIndex ->
+            val aspectRatio = displayPageRatios.getOrElse(displayIndex) { 1f }
+            if (spreadPageCount > 1) {
+                pdfSpreadPageSlotWidth(boxMaxWidthFloat, boxMaxHeightFloat, spreadPageGapPx, spreadPageCount, aspectRatio)
+            } else {
+                minOf(boxMaxWidthFloat, boxMaxHeightFloat * aspectRatio)
+            }
+        }
+    }
+    val spreadContentSize = remember(spreadSlotWidths, spreadPageIndices, displayPageRatios, spreadPageGapPx) {
+        val heights = spreadSlotWidths.mapIndexed { slot, width ->
+            width / displayPageRatios.getOrElse(spreadPageIndices[slot]) { 1f }.coerceAtLeast(0.01f)
+        }
+        Size(
+            spreadSlotWidths.sum() + spreadPageGapPx * (spreadPageCount - 1),
+            (heights.maxOrNull() ?: 0f).coerceAtMost(boxMaxHeightFloat),
+        )
+    }
+    if (isActivePagerPage) {
+        PlacePage(
+            camera = camera,
+            area = Size(boxMaxWidthFloat, boxMaxHeightFloat),
+            content = spreadContentSize,
+            insets = surfaceState.pageRestInsets(),
+            isFullScreen = surfaceState.isFullScreen,
+            motion = rememberReaderMotionPolicy().let { policy -> remember(policy.animationsEnabled) { EpistemeMotion(policy.animationsEnabled) } },
+        )
+    }
     // The pager mirror the curl has to cancel: reverseLayout plus the extra
     // placeRelative flip an Rtl host applies. See sharedPaginatedPagerRightToLeft.
     val pagerRightToLeft = sharedPaginatedPagerRightToLeft(
@@ -11234,432 +11330,37 @@ private fun PdfViewerPaginationPage(
             .then(turnSlotModifier)
             .fillMaxSize()
             .clipToBounds()
-            .then(
-                if (useSharedSpreadZoom) {
-                    Modifier
-                        .pointerInput(
-                            useSharedSpreadZoom,
-                            isDrawingActive,
-                            isScrollLocked,
-                            totalDisplayPages
-                        ) {
-                            if (!useSharedSpreadZoom || isDrawingActive) return@pointerInput
-                            val oneHandZoomDistancePx = with(density) {
-                                PDF_ONE_HAND_ZOOM_DRAG_DISTANCE_FOR_DOUBLE_DP.dp.toPx()
-                            }
-                            var oneHandZoomStartScale = 1f
-                            var oneHandZoomStartOffset = Offset.Zero
-                            pdfSplitZoomDiag(
-                                "spread.detector.restart $diagPaneContext sharedZoom=$useSharedSpreadZoom " +
-                                    "scrollLocked=$isScrollLocked drawing=$isDrawingActive pages=$totalDisplayPages " +
-                                    "scale=${latestSpreadScale.value.diagF()} offset=${latestSpreadOffset.value}"
-                            )
-                            Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                "spread.detector.enabled scrollLocked=$isScrollLocked drawing=$isDrawingActive " +
-                                    "pages=$totalDisplayPages scale=${latestSpreadScale.value} offset=${latestSpreadOffset.value}"
-                            )
-
-                            fun spreadTargetOffset(
-                                startScale: Float,
-                                targetScale: Float,
-                                startOffset: Offset,
-                                pivot: Offset
-                            ): Offset {
-                                if (targetScale <= 1.1f) return Offset.Zero
-                                val viewportSize = Size(size.width.toFloat(), size.height.toFloat())
-                                return centeredPdfCameraOffsetForScaleChange(
-                                    previousScale = startScale,
-                                    nextScale = targetScale,
-                                    previousOffset = startOffset,
-                                    pivot = pivot,
-                                    viewportSize = viewportSize,
-                                    contentSize = viewportSize
-                                )
-                            }
-
-                            detectPdfTapAndOneHandZoomGestures(
-                                viewConfiguration = viewConfiguration,
-                                canStartOneHandZoom = {
-                                    useSharedSpreadZoom && !isDrawingActive && !isScrollLocked
-                                },
-                                // Edit mode owns every gesture: the ink/tap
-                                // detectors on each page must not fight a
-                                // double-tap zoom classifier that treats a fast
-                                // second stroke as a quick-double-tap (dropped
-                                // strokes) or a held pen as a one-hand zoom
-                                // (blocked drawing).
-                                canHandleQuickDoubleTap = { !isScrollLocked && !isDrawingActive },
-                                consumeSingleTap = false,
-                                onTap = { offset ->
-                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                        "spread.tap passthrough offset=$offset"
-                                    )
-                                },
-                                onQuickDoubleTap = quickDoubleTap@{ tapOffset ->
-                                    if (isScrollLocked) {
-                                        Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                            "spread.quickDoubleTap.blocked scrollLocked=true offset=$tapOffset"
-                                        )
-                                        pdfSplitZoomDiag(
-                                            "spread.quickDoubleTap.blocked $diagPaneContext " +
-                                                "reason=scrollLocked scale=${latestSpreadScale.value.diagF()}"
-                                        )
-                                        return@quickDoubleTap
-                                    }
-                                    val startScale = latestSpreadScale.value
-                                    val startOffset = latestSpreadOffset.value
-                                    val targetScale = pdfDoubleTapTargetScale(startScale)
-                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                        "spread.quickDoubleTap offset=$tapOffset startScale=$startScale " +
-                                            "targetScale=$targetScale startOffset=$startOffset"
-                                    )
-                                    val targetOffset = spreadTargetOffset(
-                                        startScale = startScale,
-                                        targetScale = targetScale,
-                                        startOffset = startOffset,
-                                        pivot = tapOffset
-                                    )
-                                    pdfSplitZoomDiag(
-                                        "spread.quickDoubleTap $diagPaneContext tap=$tapOffset " +
-                                            "startScale=${startScale.diagF()} targetScale=${targetScale.diagF()} " +
-                                            "targetOffset=$targetOffset startOffset=$startOffset"
-                                    )
-                                    coroutineScope.launch {
-                                        Animatable(0f).animateTo(
-                                            1f,
-                                            animationSpec = tween(durationMillis = 300)
-                                        ) {
-                                            currentActiveScale = androidx.compose.ui.util.lerp(
-                                                startScale,
-                                                targetScale,
-                                                value
-                                            )
-                                            currentActiveOffset = lerp(
-                                                startOffset,
-                                                targetOffset,
-                                                value
-                                            )
-                                            currentPageScale = currentActiveScale
-                                        }
-                                        if (currentActiveScale <= 1.05f) {
-                                            currentActiveScale = 1f
-                                            currentActiveOffset = Offset.Zero
-                                            currentPageScale = 1f
-                                        }
-                                    }
-                                },
-                                onOneHandZoomHoldStart = { _ ->
-                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                        "spread.oneHandHoldStart scale=${latestSpreadScale.value} " +
-                                            "offset=${latestSpreadOffset.value}"
-                                    )
-                                    spreadPanFlingJob?.cancel()
-                                    spreadPanFlingJob = null
-                                    oneHandZoomStartScale = latestSpreadScale.value
-                                    oneHandZoomStartOffset = latestSpreadOffset.value
-                                },
-                                onOneHandZoom = { _, totalDragY ->
-                                    val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-                                    val nextScale = pdfOneHandZoomScale(
-                                        startScale = oneHandZoomStartScale,
-                                        totalDragY = totalDragY,
-                                        dragDistanceForDoublePx = oneHandZoomDistancePx,
-                                        minScale = 1f,
-                                        maxScale = PDF_MAX_ZOOM_SCALE
-                                    )
-                                    currentActiveScale = nextScale
-                                    currentActiveOffset = spreadTargetOffset(
-                                        startScale = oneHandZoomStartScale,
-                                        targetScale = nextScale,
-                                        startOffset = oneHandZoomStartOffset,
-                                        pivot = viewportCenter
-                                    )
-                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).v(
-                                        "spread.oneHandUpdate dragY=$totalDragY startScale=$oneHandZoomStartScale " +
-                                            "nextScale=$nextScale offset=$currentActiveOffset"
-                                    )
-                                    currentPageScale = currentActiveScale
-                                },
-                                onOneHandZoomEnd = { _ ->
-                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                        "spread.oneHandEnd scale=$currentActiveScale offset=$currentActiveOffset"
-                                    )
-                                    if (currentActiveScale > 1f && currentActiveScale < 1.05f) {
-                                        currentActiveScale = 1f
-                                        currentActiveOffset = Offset.Zero
-                                        currentPageScale = 1f
-                                    }
-                                }
-                            )
-                        }
-                        .pointerInput(
-                            useSharedSpreadZoom,
-                            isDrawingActive,
-                            isScrollLocked,
-                            totalDisplayPages
-                        ) {
-                            if (!useSharedSpreadZoom) return@pointerInput
-                            val touchSlop = viewConfiguration.touchSlop
-                            val decay = splineBasedDecay<Float>(this)
-                            val velocityTracker = VelocityTracker()
-
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                // Only navigating fingers move the spread; the pen, and
-                                // fingers that draw, belong to the pages.
-                                if (down.type.isPdfPen || (
-                                        isDrawingActive &&
-                                            !surfaceState.penInputPolicy.fingersNavigate(surfaceState.fingersOnlyRead)
-                                        )
-                                ) {
-                                    return@awaitEachGesture
-                                }
-                                spreadPanFlingJob?.cancel()
-                                spreadPanFlingJob = null
-                                velocityTracker.resetTracking()
-
-                                var gestureScale = latestSpreadScale.value
-                                var gestureOffset = latestSpreadOffset.value
-                                var accumulatedZoom = 1f
-                                var accumulatedPan = Offset.Zero
-                                var velocityAccumulator = Offset.Zero
-                                var mode = 0
-                                var hasConsumedGesture = false
-                                var wasPalmRejected = false
-
-                                do {
-                                    val event = awaitPointerEvent()
-                                    if (surfaceState.penInputPolicy.blocksAnyTouchOf(event)) {
-                                        wasPalmRejected = true
-                                    }
-                                    val canceled = event.changes.any { it.isConsumed }
-                                    if (canceled) {
-                                        Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                            "spread.panDetector.canceledByConsumed mode=$mode scale=$gestureScale " +
-                                                "changes=${event.changes.joinToString { change ->
-                                                    "pressed=${change.pressed},consumed=${change.isConsumed},moved=${change.positionChanged()}"
-                                                }}"
-                                        )
-                                        pdfSplitZoomDiag(
-                                            "spread.panDetector.canceledByConsumed $diagPaneContext mode=$mode " +
-                                                "scale=${gestureScale.diagF()} zoomAccum=${accumulatedZoom.diagF()}"
-                                        )
-                                    }
-                                    if (!canceled) {
-                                        val pointerCount = event.changes.count { it.pressed }
-                                        val rawPanChange = event.calculatePan()
-                                        val panChange = if (isScrollLocked && pointerCount == 1) {
-                                            Offset.Zero
-                                        } else {
-                                            rawPanChange
-                                        }
-                                        val zoomChange = event.calculateZoom()
-                                        accumulatedZoom *= zoomChange
-                                        accumulatedPan += panChange
-
-                                        if (gestureScale > 1f) {
-                                            if (mode == 0) {
-                                                mode = if (pointerCount > 1 && abs(accumulatedZoom - 1f) > 0.025f) {
-                                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                                        "spread.panDetector.modeZoom scale=$gestureScale accumulatedZoom=$accumulatedZoom"
-                                                    )
-                                                    pdfSplitZoomDiag(
-                                                        "spread.modeZoom $diagPaneContext pointers=$pointerCount " +
-                                                            "scale=${gestureScale.diagF()} zoomAccum=${accumulatedZoom.diagF()}"
-                                                    )
-                                                    2
-                                                } else if (accumulatedPan.getDistance() > touchSlop) {
-                                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                                        "spread.panDetector.modePan scale=$gestureScale accumulatedPan=$accumulatedPan"
-                                                    )
-                                                    pdfSplitZoomDiag(
-                                                        "spread.modePan $diagPaneContext pointers=$pointerCount " +
-                                                            "scale=${gestureScale.diagF()} panAccum=$accumulatedPan"
-                                                    )
-                                                    1
-                                                } else {
-                                                    0
-                                                }
-                                            }
-
-                                            if (mode == 1 || mode == 2) {
-                                                val oldScale = gestureScale
-                                                val nextScale = if (mode == 2 && pointerCount > 1) {
-                                                    (gestureScale * zoomChange)
-                                                        .coerceIn(1f, PDF_MAX_ZOOM_SCALE)
-                                                } else {
-                                                    gestureScale
-                                                }
-                                                val ratio = if (oldScale == 0f) 1f else nextScale / oldScale
-                                                val previousCentroid = event.calculateCentroid(useCurrent = false)
-                                                val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-                                                val nextOffset = if (mode == 2 && pointerCount > 1 && previousCentroid != Offset.Unspecified) {
-                                                    gestureOffset * ratio + (previousCentroid - viewportCenter) * (1 - ratio) + panChange
-                                                } else {
-                                                    gestureOffset + panChange
-                                                }
-
-                                                gestureScale = nextScale
-                                                gestureOffset = clampPdfSpreadCameraOffset(
-                                                    scale = gestureScale,
-                                                    offset = nextOffset,
-                                                    viewportWidth = size.width.toFloat(),
-                                                    viewportHeight = size.height.toFloat()
-                                                )
-                                                currentActiveScale = gestureScale
-                                                currentActiveOffset = gestureOffset
-                                                currentPageScale = gestureScale
-                                                hasConsumedGesture = true
-                                                if (mode == 1 && panChange != Offset.Zero && event.changes.isNotEmpty()) {
-                                                    velocityAccumulator += panChange
-                                                    velocityTracker.addPosition(
-                                                        event.changes[0].uptimeMillis,
-                                                        velocityAccumulator
-                                                    )
-                                                }
-                                                event.changes.forEach {
-                                                    if (it.positionChanged()) it.consume()
-                                                }
-                                            }
-                                        } else if (pointerCount > 1) {
-                                            if (mode == 0) {
-                                                mode = if (abs(accumulatedZoom - 1f) > 0.025f) {
-                                                    Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
-                                                        "spread.panDetector.modeZoomAtBase accumulatedZoom=$accumulatedZoom"
-                                                    )
-                                                    pdfSplitZoomDiag(
-                                                        "spread.modeZoomAtBase $diagPaneContext " +
-                                                            "pointers=$pointerCount zoomAccum=${accumulatedZoom.diagF()}"
-                                                    )
-                                                    2
-                                                } else {
-                                                    0
-                                                }
-                                            }
-
-                                            if (mode == 2) {
-                                                val oldScale = gestureScale
-                                                val nextScale = (gestureScale * zoomChange)
-                                                    .coerceIn(1f, PDF_MAX_ZOOM_SCALE)
-                                                val ratio = if (oldScale == 0f) 1f else nextScale / oldScale
-                                                val previousCentroid = event.calculateCentroid(useCurrent = false)
-                                                val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-                                                val nextOffset = if (previousCentroid != Offset.Unspecified) {
-                                                    gestureOffset * ratio + (previousCentroid - viewportCenter) * (1 - ratio) + panChange
-                                                } else {
-                                                    gestureOffset + panChange
-                                                }
-                                                gestureScale = nextScale
-                                                gestureOffset = clampPdfSpreadCameraOffset(
-                                                    scale = gestureScale,
-                                                    offset = nextOffset,
-                                                    viewportWidth = size.width.toFloat(),
-                                                    viewportHeight = size.height.toFloat()
-                                                )
-                                                currentActiveScale = gestureScale
-                                                currentActiveOffset = gestureOffset
-                                                currentPageScale = gestureScale
-                                                hasConsumedGesture = true
-                                                event.changes.forEach {
-                                                    if (it.positionChanged()) it.consume()
-                                                }
-                                            }
-                                        }
-                                    }
-                                } while (!canceled && event.changes.any { it.pressed })
-
-                                if (hasConsumedGesture) {
-                                    pdfSplitZoomDiag(
-                                        "spread.gestureEnd $diagPaneContext mode=$mode " +
-                                            "scale=${currentActiveScale.diagF()} offset=${currentActiveOffset}"
-                                    )
-                                }
-
-                                if (hasConsumedGesture && currentActiveScale > 1f && currentActiveScale < 1.05f) {
-                                    pdfSplitZoomDiag(
-                                        "spread.snapBackToBase $diagPaneContext scale=${currentActiveScale.diagF()} " +
-                                            "offset=${currentActiveOffset}"
-                                    )
-                                    coroutineScope.launch {
-                                        val startScale = currentActiveScale
-                                        val startOffset = currentActiveOffset
-                                        Animatable(0f).animateTo(1f, animationSpec = tween(durationMillis = 180)) {
-                                            currentActiveScale = androidx.compose.ui.util.lerp(startScale, 1f, value)
-                                            currentActiveOffset =
-                                                lerp(startOffset, Offset.Zero, value)
-                                            currentPageScale = currentActiveScale
-                                        }
-                                        currentActiveScale = 1f
-                                        currentActiveOffset = Offset.Zero
-                                        currentPageScale = 1f
-                                    }
-                                } else if (hasConsumedGesture && !wasPalmRejected && mode == 1 && currentActiveScale > 1f) {
-                                    val velocity = velocityTracker.calculateVelocity()
-                                    val flingX = if (!isScrollLocked && abs(velocity.x) > PDF_SPREAD_PAN_FLING_MIN_VELOCITY) {
-                                        velocity.x * PDF_SPREAD_PAN_FLING_MULTIPLIER
-                                    } else {
-                                        0f
-                                    }
-                                    val flingY = if (abs(velocity.y) > PDF_SPREAD_PAN_FLING_MIN_VELOCITY) {
-                                        velocity.y * PDF_SPREAD_PAN_FLING_MULTIPLIER
-                                    } else {
-                                        0f
-                                    }
-
-                                    if (flingX != 0f || flingY != 0f) {
-                                        // Scroll physics outlives "Remove animations"; see
-                                        // ScrollPhysicsMotionDurationScale.
-                                        spreadPanFlingJob = coroutineScope.launchScrollPhysics {
-                                            try {
-                                                val startOffset = currentActiveOffset
-                                                var decayedX = startOffset.x
-                                                var decayedY = startOffset.y
-                                                kotlinx.coroutines.coroutineScope {
-                                                    launch {
-                                                        if (flingX != 0f) {
-                                                            Animatable(startOffset.x).animateDecay(flingX, decay) {
-                                                                decayedX = value
-                                                                currentActiveOffset = clampPdfSpreadCameraOffset(
-                                                                    scale = currentActiveScale,
-                                                                    offset = Offset(decayedX, decayedY),
-                                                                    viewportWidth = size.width.toFloat(),
-                                                                    viewportHeight = size.height.toFloat()
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    launch {
-                                                        if (flingY != 0f) {
-                                                            Animatable(startOffset.y).animateDecay(flingY, decay) {
-                                                                decayedY = value
-                                                                currentActiveOffset = clampPdfSpreadCameraOffset(
-                                                                    scale = currentActiveScale,
-                                                                    offset = Offset(decayedX, decayedY),
-                                                                    viewportWidth = size.width.toFloat(),
-                                                                    viewportHeight = size.height.toFloat()
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            } finally {
-                                                spreadPanFlingJob = null
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .graphicsLayer {
-                            scaleX = currentActiveScale
-                            scaleY = currentActiveScale
-                            translationX = currentActiveOffset.x
-                            translationY = currentActiveOffset.y
-                        }
-                } else {
-                    Modifier
-                }
-            ),
+            .pointerInput(camera) {
+                val zoomDistancePx = PDF_ONE_HAND_ZOOM_DRAG_DISTANCE_FOR_DOUBLE_DP.dp.toPx()
+                fun canZoom() = !surfaceState.isZoomLocked && !surfaceState.isFullScreen &&
+                    !surfaceState.isScrollLocked.value &&
+                    (!surfaceState.isDrawingActive ||
+                        surfaceState.penInputPolicy.fingersNavigate(surfaceState.fingersOnlyRead))
+                detectPdfTapAndOneHandZoomGestures(
+                    viewConfiguration = viewConfiguration,
+                    canStartOneHandZoom = ::canZoom,
+                    canHandleQuickDoubleTap = ::canZoom,
+                    consumeSingleTap = false,
+                    // The pen writes; two quick dots are not a double tap.
+                    acceptsDown = { !it.type.isPdfPen },
+                    onTap = {},
+                    onQuickDoubleTap = { if (canZoom()) camera.doubleTap(it) },
+                    onOneHandZoomHoldStart = { camera.beginDrag() },
+                    onOneHandZoom = { _, dragY ->
+                        val middle = Offset(size.width / 2f, size.height / 2f)
+                        val stretch = pdfOneHandZoomScale(1f, dragY, zoomDistancePx, 0.1f, PageSpace.MAX_PAGE_ZOOM)
+                        camera.drag(stretch, middle, middle, giveWay = 1f)
+                    },
+                    onOneHandZoomEnd = { camera.endDrag(Offset(size.width / 2f, size.height / 2f), Offset.Zero) },
+                )
+            }
+            .graphicsLayer {
+                val shown = camera.transformFor(spreadContentSize)
+                scaleX = shown.scale
+                scaleY = shown.scale
+                translationX = shown.offset.x
+                translationY = shown.offset.y
+            },
         horizontalArrangement = Arrangement.spacedBy(spreadPageGap, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -11886,36 +11587,27 @@ private fun PdfViewerPaginationPage(
     // read inside the page's tile snapshotFlow instead of recomposing the page
     // on every pan/zoom frame.
     val spreadSlotIndex = spreadPageIndices.indexOf(pageIndex)
-    val spreadCameraProvider: (() -> PdfSpreadCameraContext?)? =
-        if (useSharedSpreadZoom && spreadSlotIndex >= 0) {
-            {
-                val slotWidths = spreadPageIndices.map { displayIndex ->
-                    pdfSpreadPageSlotWidth(
-                        containerWidth = boxMaxWidthFloat,
-                        containerHeight = boxMaxHeightFloat,
-                        pageGap = spreadPageGapPx,
-                        spreadPageCount = spreadPageCount,
-                        pageAspectRatio = displayPageRatios.getOrElse(displayIndex) { 1f }
-                    )
-                }
-                val contentLeft = (
-                    boxMaxWidthFloat -
-                        (slotWidths.sum() + spreadPageGapPx * (spreadPageCount - 1))
-                    ) / 2f
-                PdfSpreadCameraContext(
-                    scale = currentActiveScale,
-                    offset = currentActiveOffset,
-                    rowWidth = boxMaxWidthFloat,
-                    rowHeight = boxMaxHeightFloat,
-                    pageLeftInRow = contentLeft +
-                        slotWidths.take(spreadSlotIndex).sum() +
-                        spreadPageGapPx * spreadSlotIndex,
-                    pageTopInRow = 0f,
-                )
-            }
-        } else {
-            null
+    // A turning sheet is exactly as large as its page; otherwise the page fills its slot and centres itself.
+    val slotWidth = spreadSlotWidths.getOrElse(spreadSlotIndex) { 0f }
+    val slotHeight = slotWidth / displayPageRatios.getOrElse(pageIndex) { 1f }.coerceAtLeast(0.01f)
+    val pageTop = if (realisticPageTurnActive) (boxMaxHeightFloat - slotHeight) / 2f else 0f
+    val singlePageLeft = if (realisticPageTurnActive) (boxMaxWidthFloat - slotWidth) / 2f else 0f
+    val spreadCameraProvider: (() -> PdfSpreadCameraContext?)? = remember(
+        spreadSlotWidths, spreadSlotIndex, spreadContentSize, pageTop, singlePageLeft
+    ) {
+        {
+            val shown = camera.transformFor(spreadContentSize)
+            val contentLeft = if (spreadPageCount > 1) (boxMaxWidthFloat - spreadContentSize.width) / 2f else singlePageLeft
+            PdfSpreadCameraContext(
+                scale = shown.scale,
+                offset = shown.offset,
+                rowWidth = boxMaxWidthFloat,
+                rowHeight = boxMaxHeightFloat,
+                pageLeftInRow = contentLeft + spreadSlotWidths.take(spreadSlotIndex).sum() + spreadPageGapPx * spreadSlotIndex,
+                pageTopInRow = pageTop,
+            )
         }
+    }
 
     PdfPageComposable(
         pdfDocument = stablePdfDocument,
@@ -11927,7 +11619,7 @@ private fun PdfViewerPaginationPage(
         activeTextureAlpha = 1f - globalTextureTransparency,
         excludeImages = excludeImages,
         reverseColorMode = reverseColorMode,
-        isScrollLocked = if (useSharedSpreadZoom) false else isScrollLocked,
+        isScrollLocked = false,
         // The page's own bounds are the fitted turn sheet at fit zoom and the
         // full slot while zoomed. Reset decisions must follow the pager slot so
         // that swap cannot discard the pinch that caused it.
@@ -11935,23 +11627,14 @@ private fun PdfViewerPaginationPage(
             paginationPageState.boxMaxWidth.toDp() to paginationPageState.boxMaxHeight.toDp()
         },
         customHighlightColors = customHighlightColors,
-        externalScale = if (useSharedSpreadZoom) currentActiveScale else 1f,
+        // Only what is at rest: sharp rendering follows once the view has settled.
+        externalScale = currentActiveScale,
         spreadCameraProvider = spreadCameraProvider,
         onPaletteClick = {
             highlightColorPickerInitialSlot = PdfHighlightColor.YELLOW
             showHighlightColorPicker = true
         },
-        onScaleChanged = { newScale ->
-            if (isActivePagerPage && !useSharedSpreadZoom) {
-                if (abs(newScale - currentPageScale) > 0.01f) {
-                    pdfSplitZoomDiag(
-                        "pag.onScaleChanged $diagPaneContext page=$pageIndex " +
-                            "scale=${newScale.diagF()} previous=${currentPageScale.diagF()}"
-                    )
-                }
-                currentPageScale = newScale
-            }
-        },
+        onScaleChanged = {},
         ttsHighlightData = if (ttsDisplayPageIndex == pageIndex) ttsHighlightData else null,
         searchQuery = searchState.searchQuery,
         searchHighlightMode = searchHighlightMode,
@@ -11983,13 +11666,9 @@ private fun PdfViewerPaginationPage(
         onInternalLinkClicked = onInternalLinkNav,
         isBookmarked = isPageBookmarked,
         onBookmarkClick = { onToggleBookmark(pageIndex) },
-        isZoomEnabled = !useSharedSpreadZoom,
+        isZoomEnabled = false,
         showPageNumberOverlay = showPageNumberOverlay,
-        visualScaleProvider = if (useSharedSpreadZoom) {
-            { currentActiveScale }
-        } else {
-            { 1f }
-        },
+        visualScaleProvider = { camera.transform.scale },
         clearSelectionTrigger = selectionClearTrigger,
         isSelectionActiveElsewhere = {
             surfaceState.activeTextSelectionPages.keys.any { it != pageIndex }
@@ -12002,7 +11681,6 @@ private fun PdfViewerPaginationPage(
             if (active) surfaceState.activeTextSelectionPages[pageIndex] = true
             else surfaceState.activeTextSelectionPages.remove(pageIndex)
         },
-        resetZoomTrigger = if (useSharedSpreadZoom) 0L else resetZoomTrigger,
         pageAnnotations = pageAnnotationsProvider,
         drawingState = drawingState,
         onDrawStart = onDrawStartPagination,
@@ -12039,19 +11717,7 @@ private fun PdfViewerPaginationPage(
         onTts = { pageIdx, charIdx -> startTtsWithPermissionCheck(pageIdx, charIdx) },
         activeToolThickness = currentStrokeWidthState,
         eraserToolThickness = currentEraserStrokeWidthState,
-        lockedState = if (useSharedSpreadZoom) null else lockedState,
-        onZoomAndPanChanged = { newScale, newOffset ->
-            if (isActivePagerPage && !useSharedSpreadZoom) {
-                if (abs(newScale - currentActiveScale) > 0.01f) {
-                    pdfSplitZoomDiag(
-                        "pag.onZoomAndPan $diagPaneContext page=$pageIndex " +
-                            "scale=${newScale.diagF()} previous=${currentActiveScale.diagF()} offset=$newOffset"
-                    )
-                }
-                currentActiveScale = newScale
-                currentActiveOffset = newOffset
-            }
-        },
+        lockedState = null,
         onDetectBubbles = { sourcePageIndex, bitmap ->
             detectSpeechBubblesForPage(sourcePageIndex, bitmap)
         },
@@ -12286,7 +11952,7 @@ private fun PdfViewerPaginationPage(
         isBubbleZoomModeActive = isBubbleZoomModeActive,
         isVisible = isVisiblePage,
         isActivePage = isActivePagerPage,
-        isScrolling = pagerState.isScrollInProgress
+        isScrolling = pagerState.isScrollInProgress || camera.isMoving
     )
             }
         }
