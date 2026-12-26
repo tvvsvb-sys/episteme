@@ -130,6 +130,12 @@ android {
     }
 
     buildTypes {
+        // Test builds install beside a released Episteme, so its library and notes stay untouched.
+        debug {
+            applicationIdSuffix = ".writing"
+            versionNameSuffix = "-writing"
+        }
+
         release {
             val storePath = localProperties.getProperty("MYAPP_RELEASE_STORE_FILE")
             if (!storePath.isNullOrEmpty()) {
