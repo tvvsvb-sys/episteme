@@ -34,6 +34,7 @@ internal const val PDF_AUTO_SCROLL_USE_SLIDER_KEY = "pdf_auto_scroll_use_slider"
 internal const val PDF_AUTO_SCROLL_MIN_SPEED_KEY = "pdf_auto_scroll_min_speed"
 internal const val PDF_AUTO_SCROLL_MAX_SPEED_KEY = "pdf_auto_scroll_max_speed"
 internal const val STYLUS_ONLY_MODE_KEY = "stylus_only_mode"
+private const val PEN_TRAY_FOLDED_KEY = "pdf_pen_tray_folded"
 
 private const val PDF_AUTO_SCROLL_IS_LOCAL_PREFIX = "pdf_as_local_"
 private const val PDF_AUTO_SCROLL_LOCAL_SPEED_PREFIX = "pdf_as_local_speed_"
@@ -80,7 +81,7 @@ val PdfReaderTool.titleRes: Int
         PdfReaderTool.SEARCH -> R.string.action_search
         PdfReaderTool.HIGHLIGHT_ALL -> R.string.tool_highlight_selectable_text
         PdfReaderTool.AI_FEATURES -> R.string.ai_features_title
-        PdfReaderTool.EDIT_MODE -> R.string.tool_edit_mode
+        PdfReaderTool.EDIT_MODE -> R.string.writing_tray
         PdfReaderTool.TTS_CONTROLS -> R.string.tool_tts_controls
         PdfReaderTool.OCR_LANGUAGE -> R.string.menu_ocr_language
         PdfReaderTool.READING_MODE -> R.string.tool_reading_mode
@@ -539,7 +540,8 @@ internal fun saveStylusOnlyMode(context: Context, isEnabled: Boolean) {
 
 internal fun loadStylusOnlyMode(context: Context): Boolean {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
-    return prefs.getBoolean(STYLUS_ONLY_MODE_KEY, false)
+    // The pen writes and fingers read, unless the reader chose otherwise.
+    return prefs.getBoolean(STYLUS_ONLY_MODE_KEY, true)
 }
 
 internal fun loadPdfAutoScrollMinSpeed(context: Context): Float {
@@ -680,6 +682,14 @@ internal fun loadDockState(context: Context): Pair<DockLocation, Offset> {
 
     return location to Offset(x, y)
 }
+
+internal fun savePenTrayFolded(context: Context, isFolded: Boolean) {
+    val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit { putBoolean(PEN_TRAY_FOLDED_KEY, isFolded) }
+}
+
+internal fun loadPenTrayFolded(context: Context): Boolean =
+    context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE).getBoolean(PEN_TRAY_FOLDED_KEY, false)
 
 internal fun saveTextDockState(context: Context, location: DockLocation, offset: Offset) {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)

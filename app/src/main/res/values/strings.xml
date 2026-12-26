@@ -2902,4 +2902,71 @@
     <string name="read_aloud_unavailable_listening">Read aloud unavailable while listening</string>
     <string name="read_aloud_unavailable_listening_desc">Stop the audiobook to read this book aloud</string>
     <string name="content_desc_read_aloud_blocked">Read aloud unavailable while listening</string>
+
+    <!-- Writing on PDF pages: the pen tray. Tool names. -->
+    <string name="writing_tool_ballpoint">Ballpoint pen</string>
+    <string name="writing_tool_gel">Gel pen</string>
+    <string name="writing_tool_calligraphy">Calligraphy nib</string>
+    <string name="writing_tool_brush">Brush</string>
+    <string name="writing_tool_marker">Marker</string>
+    <!-- A highlighter with a straight, chisel-shaped tip. -->
+    <string name="writing_tool_flat_highlighter">Flat highlighter</string>
+    <!-- Draw around writing to select it. -->
+    <string name="writing_tool_lasso">Lasso</string>
+    <string name="writing_tray">Pen tray</string>
+    <string name="writing_all_pens">All pens</string>
+    <string name="writing_all_pens_hint">Pick one to use it. It joins the tray.</string>
+    <!-- %1$s = pen name, %2$s = colour name, %3$s = thickness. Example: "Favorite: Ballpoint pen, blue, thickness 2.2". -->
+    <string name="writing_favourite_format">Favorite: %1$s, %2$s, thickness %3$s</string>
+    <!-- Handle of the pen tray, for screen readers. -->
+    <string name="writing_tray_handle">Pen tray handle. Drag to move the tray to another edge.</string>
+    <string name="writing_tray_fold">Fold the pen tray away</string>
+    <string name="writing_tray_show">Show the pen tray</string>
+    <string name="writing_tray_show_desc">Pens, eraser, lasso and text for writing on the page.</string>
+    <string name="writing_tray_move_top">Move to the top</string>
+    <string name="writing_tray_move_bottom">Move to the bottom</string>
+    <string name="writing_tray_move_left">Move to the left</string>
+    <string name="writing_tray_move_right">Move to the right</string>
+    <string name="writing_thickness">Thickness</string>
+    <string name="writing_own_color">Choose another color</string>
+    <!-- Shown when a pen has a colour that is not in the list. -->
+    <string name="writing_color_own">your own color</string>
+    <!-- Highlighter option: strokes become straight along the text. -->
+    <string name="writing_straight_lines">Keep lines straight</string>
+    <string name="writing_eraser_part">Part of a stroke</string>
+    <string name="writing_eraser_whole">Whole stroke</string>
+    <string name="writing_eraser_highlighter">Highlighter only</string>
+    <!-- Colour names, used in the middle of a sentence. -->
+    <string name="writing_color_black">black</string>
+    <string name="writing_color_dark_blue">dark blue</string>
+    <string name="writing_color_blue">blue</string>
+    <string name="writing_color_green">green</string>
+    <string name="writing_color_red">red</string>
+    <string name="writing_color_orange">orange</string>
+    <string name="writing_color_purple">purple</string>
+    <string name="writing_color_brown">brown</string>
+    <string name="writing_color_pink">pink</string>
+    <string name="writing_color_grey">gray</string>
+    <string name="writing_color_teal">teal</string>
+    <string name="writing_color_yellow">yellow</string>
+    <string name="writing_color_light_green">light green</string>
+    <string name="writing_color_light_blue">light blue</string>
+    <string name="writing_color_light_pink">light pink</string>
+    <string name="writing_color_light_orange">light orange</string>
+    <string name="writing_color_lilac">lilac</string>
+    <!-- Writing settings panel. -->
+    <string name="writing_settings">Writing settings</string>
+    <string name="writing_settings_heading">Writing</string>
+    <string name="writing_sounds">Writing sounds</string>
+    <string name="writing_sounds_volume">Volume</string>
+    <string name="writing_with_finger">Write with a finger</string>
+    <string name="writing_with_finger_off_hint">When this is off, fingers turn pages and only a pen writes.</string>
+    <string name="writing_with_finger_on_hint">Fold the tray to read with your fingers again.</string>
+    <string name="writing_pressure">Pen pressure</string>
+    <string name="writing_pressure_light">Light</string>
+    <string name="writing_pressure_normal">Normal</string>
+    <string name="writing_pressure_firm">Firm</string>
+    <string name="writing_pressure_hint">Light needs the least force for a thick line.</string>
+    <!-- Shown once on a device without a pen. "Writing settings" is the panel with that name. -->
+    <string name="writing_finger_hint">Only a pen writes now. To write with a finger, turn it on in Writing settings.</string>
 </resources>
