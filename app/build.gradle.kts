@@ -156,6 +156,16 @@ android {
             buildConfigField("String", "TTS_WORKER_URL", "\"\"")
             isShrinkResources = true
         }
+
+        // What testers install: optimised like a release and without developer tools such as the
+        // FPS meter. Same id and key as debug, so either one updates the other and keeps its notes.
+        create("trial") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".writing"
+            versionNameSuffix = "-writing"
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {
