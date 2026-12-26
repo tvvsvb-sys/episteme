@@ -155,7 +155,7 @@ class SharedPdfPenStroke(
         pt[i] = timestamp
         val p = if (pressure >= 0f) pressure else 0.5f
         var width = if (hasPressure) profile.minWidth + (profile.maxWidth - profile.minWidth) * p else profile.plainWidth
-        var dark = 0.16f + 0.78f * p
+        var dark = 0.40f + 0.62f * p
         speed[i] = 0f
         if (i > 0) {
             val dx = x - px[i - 1]
@@ -173,7 +173,7 @@ class SharedPdfPenStroke(
             // Laid on its side a pencil shades: wide and pale.
             val lean = min(1f, (tilt - TILT_START) / TILT_RANGE)
             width *= 1f + 1.6f * lean
-            dark *= 1f - 0.45f * lean
+            dark *= 1f - 0.35f * lean
         }
         width *= baseWidth
         if (i > 0) {
@@ -471,8 +471,7 @@ class SharedPdfPenStroke(
 
     // ---- Pencil ------------------------------------------------------------
 
-    private val grainSize = (baseWidth / 7f).coerceIn(1.1f, 2.6f)
-    private val lanes = ceil(baseWidth / grainSize).toInt().coerceIn(3, 12)
+    private val grainSize = (baseWidth / 9f).coerceIn(0.9f, 1.7f)
 
     /**
      * Graphite as many short parallel flecks. Whether a spot takes graphite is
@@ -480,6 +479,9 @@ class SharedPdfPenStroke(
      * no transparency and exports to PDF as plain filled shapes.
      */
     private fun emitGrain(from: Int, to: Int, out: SharedPdfInkContours) {
+        var widest = 0f
+        for (i in from..to) widest = max(widest, nw[i])
+        val lanes = ceil(widest / grainSize).toInt().coerceIn(3, 20)
         for (lane in 0 until lanes) {
             val u0 = 2f * lane / lanes - 1f
             val u1 = 2f * (lane + 1) / lanes - 1f
@@ -488,7 +490,7 @@ class SharedPdfPenStroke(
             for (i in from until to) {
                 direction(i)
                 val length = ns[i + 1] - ns[i]
-                val cells = ceil(length / (grainSize * 1.7f)).toInt().coerceAtLeast(1)
+                val cells = ceil(length / (grainSize * 1.5f)).toInt().coerceAtLeast(1)
                 for (cell in 0 until cells) {
                     val a = cell.toFloat() / cells
                     val b = (cell + 1f) / cells
@@ -498,7 +500,7 @@ class SharedPdfPenStroke(
                     val centerY = ny[i] + (ny[i + 1] - ny[i]) * m
                     val dark = nd[i] + (nd[i + 1] - nd[i]) * m
                     // The rim of the lead touches less paper than its middle.
-                    val cover = dark * (1.12f - 0.42f * middle * middle)
+                    val cover = dark * (1.1f - 0.45f * middle * middle * middle * middle)
                     val inked = paperGrain(centerX + dirY * middle * halfWidth, centerY - dirX * middle * halfWidth) < cover
                     if (!inked) {
                         flushStrip(out)
