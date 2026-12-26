@@ -220,8 +220,9 @@ class PdfReaderSettingsAndSharedModelsTest {
         }
         assertTrue(source.contains("val latestBitmapWidthPx by rememberUpdatedState(actualBitmapWidthPx)"))
         assertTrue(source.contains("val latestIsScrolling by rememberUpdatedState(isScrolling)"))
-        // ...and the teardown has to discard the stroke such a restart orphaned.
-        assertTrue(source.contains("if (strokeInFlight) { drawingState?.onDrawCancel()"))
+        // ...and the teardown has to settle the stroke such a restart orphaned: what the pen wrote
+        // is kept, a finger's partial stroke is discarded.
+        assertTrue(source.contains("if (strokeIsPen) onDrawEnd() else drawingState?.onDrawCancel()"))
     }
 
     /**

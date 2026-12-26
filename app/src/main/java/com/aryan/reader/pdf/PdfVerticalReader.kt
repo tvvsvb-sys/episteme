@@ -431,6 +431,7 @@ internal fun PdfVerticalReader(
     autoScrollSpeed: Float = 1.0f,
     onInteractionListener: () -> Unit = {},
     isStylusOnlyMode: Boolean = false,
+    penInputPolicy: PdfPenInputPolicy,
     stylusButtonHovering: Boolean = false,
     isHighlighterSnapEnabled: Boolean = false,
     userHighlights: List<PdfUserHighlight> = emptyList(),
@@ -1791,6 +1792,7 @@ internal fun PdfVerticalReader(
                     touchSlopPx = viewConfiguration.touchSlop,
                     handleSlopPx = with(density) { 20.dp.toPx() },
                     isStylusOnlyMode = isStylusOnlyMode,
+                    penInputPolicy = penInputPolicy,
                     selection = inkSelection,
                     annotationsProvider = { pageIndex ->
                         allAnnotations()[pageIndex] ?: emptyList()
@@ -1822,13 +1824,8 @@ internal fun PdfVerticalReader(
                 return@pointerInput
             }
 
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-
-                if (isStylusOnlyMode && down.type == PointerType.Touch) {
-                    return@awaitEachGesture
-                }
-
+            awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
+                val isPen = down.type.isPdfPen
                 val buttons = currentEvent.buttons
                 Timber.tag("StylusDebug").d(
                     "VerticalReader | Type: ${down.type} | isPrimary: ${buttons.isPrimaryPressed} | isSecondary: ${buttons.isSecondaryPressed} | isTertiary: ${buttons.isTertiaryPressed} | buttonsString: $buttons"
@@ -1896,14 +1893,28 @@ internal fun PdfVerticalReader(
 
                     do {
                         val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
 
-                        if (event.changes.size > 1) {
+                        // Only a finger stroke can turn into something else: a two-finger
+                        // gesture, or a palm the pen has just replaced. The platform also
+                        // withdraws touches it recognises as a palm, which arrives as a
+                        // consumed up. A pen stroke follows its own pointer and nothing else.
+                        if (!isPen && (
+                                event.changes.size > 1 ||
+                                    !penInputPolicy.mayContinueTouchStroke(down.id.value) ||
+                                    (change != null && !change.pressed && change.isConsumed)
+                                )
+                        ) {
                             isCanceled = true
-                            drawingState.onDrawCancel()
+                            // Without ownership the drawing state already belongs to the pen.
+                            if (penInputPolicy.ownsStroke(down.id.value)) {
+                                drawingState.onDrawCancel()
+                            }
                             break
                         }
 
-                        val change = event.changes.firstOrNull { it.id == down.id }
+                        // An event of the resting hand alone says nothing about the pen.
+                        if (change == null && penInputPolicy.isPenPressed(down.id.value)) continue
                         if (change == null || !change.pressed) break
 
                         // Shared parity (SharedMobilePdfRendering): the barrel
@@ -1952,7 +1963,7 @@ internal fun PdfVerticalReader(
                         change.consume()
                     } while (true)
                 } finally {
-                    if (!isCanceled) {
+                    if (!isCanceled && penInputPolicy.ownsStroke(down.id.value)) {
                         onDrawEnd()
                     }
                     globalEraserPosition = null
@@ -2050,6 +2061,9 @@ internal fun PdfVerticalReader(
                         // double-tap-and-drag gesture, including starts in page gaps.
                         canHandleQuickDoubleTap = { false },
                         consumeSingleTap = false,
+                        acceptsDown = {
+                            !(isEditMode && selectedTool != InkType.TEXT && it.type.isPdfPen)
+                        },
                         onTap = { offset ->
                             val overPage = isOverPage(offset)
                             Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
@@ -2118,6 +2132,8 @@ internal fun PdfVerticalReader(
                         )
 
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (penInputPolicy.isTouchRejected(down.id.value)) return@awaitEachGesture
+
                         scrollTraceGestureId = nextPdfVerticalCameraEpoch(scrollTraceGestureId)
                         val traceGestureId = scrollTraceGestureId
                         Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
@@ -2131,7 +2147,7 @@ internal fun PdfVerticalReader(
                         // Actual camera ownership and gesture consumption still wait for slop.
                         isScrollPreparing = !isEditMode ||
                             selectedTool == InkType.TEXT ||
-                            (isStylusOnlyMode && down.type == PointerType.Touch)
+                            (penInputPolicy.fingersNavigate(isStylusOnlyMode) && down.type == PointerType.Touch)
                         val gestureStartNanos = PdfVerticalPerfLog.nowNanos()
                         var gestureLastSampleMs = System.currentTimeMillis()
                         var gestureEventCount = 0
@@ -2152,7 +2168,14 @@ internal fun PdfVerticalReader(
 
                         val isDrawingGesture = isEditMode &&
                                 selectedTool != InkType.TEXT &&
-                                (!isStylusOnlyMode || down.type != PointerType.Touch)
+                                (!penInputPolicy.fingersNavigate(isStylusOnlyMode) || down.type != PointerType.Touch)
+
+                        // The pen never moves the page it writes on, whatever else touches it.
+                        if (isDrawingGesture && down.type.isPdfPen) {
+                            verticalFlingJob?.cancel()
+                            verticalFlingJob = null
+                            return@awaitEachGesture
+                        }
 
                         if (isDrawingGesture && down.pressed) {
                             val event = awaitPointerEvent()
@@ -2250,9 +2273,11 @@ internal fun PdfVerticalReader(
                             // flicks the same stable velocity estimation as standard scrollables.
                             event.changes.firstOrNull { it.id == down.id }?.let(tracker::addPointerInputChange)
                             val isMultiTouch = event.changes.size > 1
-                            val canceled = event.changes.any { it.isConsumed } && !isMultiTouch
+                            val isPalmRejected = penInputPolicy.rejectsAnyTouchOf(event)
+                            val canceled = isPalmRejected ||
+                                (event.changes.any { it.isConsumed } && !isMultiTouch)
 
-                            if (latestIsVerticalOneHandZooming && !isMultiTouch) {
+                            if (latestIsVerticalOneHandZooming && !isMultiTouch && !isPalmRejected) {
                                 Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).v(
                                     "vertical.scrollDetector.skipOneHandActive events=$gestureEventCount " +
                                         "changes=${event.changes.joinToString { change ->
@@ -2367,7 +2392,7 @@ internal fun PdfVerticalReader(
 
                                 val isTouchInput = event.changes.all { it.type == PointerType.Touch }
                                 val shouldScroll = (panLocked || gestureDisambiguationMode != 0) &&
-                                        (!isEditMode || selectedTool == InkType.TEXT || isMultiTouch || (isStylusOnlyMode && isTouchInput))
+                                        (!isEditMode || selectedTool == InkType.TEXT || isMultiTouch || (penInputPolicy.fingersNavigate(isStylusOnlyMode) && isTouchInput))
                                 var appliedPanForTrace = Offset.Zero
 
                                 if (shouldScroll) {
@@ -3163,6 +3188,7 @@ internal fun PdfVerticalReader(
                                     selectedTool = selectedTool,
                                     richTextController = richTextController,
                                     isStylusOnlyMode = isStylusOnlyMode,
+                                    penInputPolicy = penInputPolicy,
                                     stylusButtonHovering = stylusButtonHovering,
                                     isAutoScrollPlaying = isAutoScrollPlaying,
                                     textBoxes = effectiveTextBoxesByPage[page.index].orEmpty(),
@@ -3575,6 +3601,7 @@ internal fun PdfVerticalReader(
                                     val down = awaitFirstDown(
                                         requireUnconsumed = false
                                     )
+                                    if (penInputPolicy.isTouchRejected(down.id.value)) return@awaitEachGesture
 
                                     try {
                                         verticalFlingJob?.cancel()
@@ -3594,7 +3621,9 @@ internal fun PdfVerticalReader(
                                                 it.id == down.id
                                             }
 
-                                            if (change == null || !change.pressed) {
+                                            if (change == null || !change.pressed ||
+                                                penInputPolicy.isTouchRejected(change.id.value)
+                                            ) {
                                                 break
                                             }
 

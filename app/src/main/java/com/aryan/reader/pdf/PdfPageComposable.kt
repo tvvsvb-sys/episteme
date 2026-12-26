@@ -67,8 +67,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
@@ -484,6 +484,7 @@ internal fun PdfPageComposable(
     isActivePage: Boolean = true,
     isBubbleZoomModeActive: Boolean = false,
     isStylusOnlyMode: Boolean = false,
+    penInputPolicy: PdfPenInputPolicy,
     stylusButtonHovering: Boolean = false,
     isAutoScrollPlaying: Boolean = false,
     isHighlighterSnapEnabled: Boolean = false,
@@ -2837,6 +2838,10 @@ internal fun PdfPageComposable(
                     },
                     canHandleQuickDoubleTap = { canZoomByDoubleTap() },
                     consumeSingleTap = true,
+                    // The pen draws on the page being annotated; its dots are not taps.
+                    acceptsDown = {
+                        !(isEditMode && selectedTool != InkType.TEXT && it.type.isPdfPen)
+                    },
                     onTap = tapDetector@{ tapOffset ->
                     Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
                         "page.onTap page=$pageIndex vertical=$isVerticalScroll offset=$tapOffset"
@@ -3298,9 +3303,11 @@ internal fun PdfPageComposable(
                     // before the gesture ends.
                     var gestureHadStylus = down.type == PointerType.Stylus ||
                         down.type == PointerType.Eraser
+                    var wasPalmRejected = false
 
                     do {
                         val event = awaitPointerEvent()
+                        if (penInputPolicy.rejectsAnyTouchOf(event)) wasPalmRejected = true
                         val canceled = event.changes.any { it.isConsumed }
                         val pointerCount = event.changes.size
                         val pressedPointers = event.changes.filter { it.pressed }
@@ -3529,7 +3536,7 @@ internal fun PdfPageComposable(
                                 isTransforming = false
                             }
                         }
-                    } else if (mode == 1 && scale > 1f) {
+                    } else if (mode == 1 && scale > 1f && !wasPalmRejected) {
                         val contentWidth = actualBitmapWidthPx * scale
                         val contentHeight = actualBitmapHeightPx * scale
                         val maxOffsetX = (contentWidth - size.width).coerceAtLeast(0f) / 2f
@@ -3606,9 +3613,11 @@ internal fun PdfPageComposable(
                     selectedTool != InkType.SELECT &&
                     !isVerticalScroll
 
-                // Tracked outside awaitEachGesture so the teardown handler below
-                // can cancel a stroke that never reached its up event.
+                // Tracked outside the gesture loop so the teardown handler below
+                // can settle a stroke that never reached its up event.
                 var strokeInFlight = false
+                var strokePointerId: PointerId? = null
+                var strokeIsPen = false
 
                 fun toPagePoint(screenOffset: Offset, timestamp: Long): PdfPoint? {
                     val widthPx = latestBitmapWidthPx
@@ -3628,28 +3637,25 @@ internal fun PdfPageComposable(
                 }
 
                 try {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-
+                    awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
                         if (!ownsDrawingTool) {
-                            return@awaitEachGesture
+                            return@awaitEachPdfInkDown
                         }
+
+                        val isPen = down.type.isPdfPen
 
                         // A pan owns the touch while it is scrolling, and there
                         // is no bitmap to normalise against until the page has
-                        // rendered one.
-                        if (latestIsScrolling) {
-                            return@awaitEachGesture
+                        // rendered one. The pen writes regardless: the scroll is
+                        // at most the page settling after the palm nudged it.
+                        if (latestIsScrolling && !isPen) {
+                            return@awaitEachPdfInkDown
                         }
                         if (latestBitmapWidthPx <= 0 || latestBitmapHeightPx <= 0) {
-                            return@awaitEachGesture
+                            return@awaitEachPdfInkDown
                         }
 
                         Timber.tag("PointerTypeDebug").d("Page $pageIndex: Input Type detected: ${down.type}")
-
-                        if (isStylusOnlyMode && down.type == PointerType.Touch) {
-                            return@awaitEachGesture
-                        }
 
                         // Any gesture that can become a stroke freezes high-res
                         // tile rendering until the gesture resolves (see
@@ -3671,6 +3677,8 @@ internal fun PdfPageComposable(
                         isStylusEraserOverride = isEraserOverride
 
                         val dragPointerId = down.id
+                        strokePointerId = dragPointerId
+                        strokeIsPen = isPen
                         val startPos = down.position
                         var dragStarted = false
                         val touchSlop = viewConfiguration.touchSlop
@@ -3702,45 +3710,55 @@ internal fun PdfPageComposable(
                             eraserPosition = down.position
                         }
 
+                        // A pen on the page means ink, so there is no slop to wait
+                        // for: dots and strokes shorter than the slop are kept too.
+                        if (isPen) {
+                            toPagePoint(startPos, eventTimeOrigin + down.uptimeMillis)?.let {
+                                onDrawStart(it, isEraserOverride)
+                                dragStarted = true
+                                strokeInFlight = true
+                            }
+                            down.consume()
+                        }
+
                         while (true) {
                             val event = awaitPointerEvent()
-
-                            // A scroll that started mid-stroke means the gesture
-                            // became a pan; the partial ink is not a stroke the
-                            // reader should keep.
-                            if (latestIsScrolling) {
-                                if (dragStarted) {
-                                    drawingState?.onDrawCancel()
-                                    strokeInFlight = false
-                                }
-                                isDrawingStroke = false
-                                eraserPosition = null
-                                isStylusEraserOverride = false
-                                return@awaitEachGesture
-                            }
-
-                            if (event.changes.size > 1) {
-                                if (dragStarted) {
-                                    drawingState?.onDrawCancel()
-                                }
-                                strokeInFlight = false
-                                eraserPosition = null
-                                isStylusEraserOverride = false
-                                isDrawingStroke = false
-                                return@awaitEachGesture
-                            }
-
                             val change = event.changes.firstOrNull {
                                 it.id == dragPointerId
                             }
-                            if (change == null) {
+
+                            // Only a finger stroke can turn into something else: a
+                            // scroll, a two-finger gesture, or a palm the pen has
+                            // just replaced. The platform also withdraws touches it
+                            // recognises as a palm, which arrives as a consumed up.
+                            // A pen stroke follows its own pointer and nothing else.
+                            if (!isPen && (
+                                    latestIsScrolling ||
+                                        event.changes.size > 1 ||
+                                        !penInputPolicy.mayContinueTouchStroke(dragPointerId.value) ||
+                                        change == null ||
+                                        (!change.pressed && change.isConsumed)
+                                    )
+                            ) {
+                                // Without ownership the drawing state already belongs
+                                // to the pen.
+                                if (dragStarted && penInputPolicy.ownsStroke(dragPointerId.value)) {
+                                    drawingState?.onDrawCancel()
+                                }
                                 strokeInFlight = false
+                                eraserPosition = null
+                                isStylusEraserOverride = false
                                 isDrawingStroke = false
-                                return@awaitEachGesture
+                                return@awaitEachPdfInkDown
                             }
 
-                            if (change.changedToUp()) {
-                                change.consume()
+                            // An event of the resting hand alone says nothing about the pen.
+                            if (change == null && penInputPolicy.isPenPressed(dragPointerId.value)) {
+                                continue
+                            }
+
+                            if (change == null || !change.pressed) {
+                                change?.consume()
                                 if (!dragStarted) {
                                     toPagePoint(startPos, eventTimeOrigin + down.uptimeMillis)?.let {
                                         onDrawStart(it, isEraserOverride)
@@ -3765,7 +3783,7 @@ internal fun PdfPageComposable(
                                     delay(PDF_TILE_STROKE_RESUME_DELAY_MS)
                                     isDrawingStroke = false
                                 }
-                                return@awaitEachGesture
+                                return@awaitEachPdfInkDown
                             }
 
                             // Shared parity (SharedMobilePdfRendering): the barrel
@@ -3778,8 +3796,6 @@ internal fun PdfPageComposable(
                                 isEraserOverride = true
                                 isStylusEraserOverride = true
                             }
-
-                            if (!change.pressed) continue
 
                             // A single change can carry a whole batch of
                             // coalesced samples; only the last one is in
@@ -3796,6 +3812,9 @@ internal fun PdfPageComposable(
                                 lastEmittedPosition = lastEmittedPosition,
                                 minDistancePx = SHARED_PDF_INK_MIN_SAMPLE_DISTANCE_PX
                             )
+                            // Even a sample too small to draw must not reach the
+                            // page's pan detector.
+                            if (isPen) change.consume()
                             if (samples.isEmpty()) continue
 
                             if (!dragStarted) {
@@ -3814,7 +3833,7 @@ internal fun PdfPageComposable(
                                 if (startPoint == null) {
                                     strokeInFlight = false
                                     isDrawingStroke = false
-                                    return@awaitEachGesture
+                                    return@awaitEachPdfInkDown
                                 }
                                 onDrawStart(startPoint, isEraserOverride)
                                 strokeInFlight = true
@@ -3831,10 +3850,14 @@ internal fun PdfPageComposable(
                     // Gesture detector torn down (key change / disposal). Tile
                     // rendering must never stay frozen across detector restarts,
                     // and a stroke that never reached its up event must not stay
-                    // open in the shared drawing state.
-                    if (strokeInFlight) {
-                        drawingState?.onDrawCancel()
+                    // open in the shared drawing state. Written ink is kept, unless
+                    // another page's stroke has taken over the drawing state.
+                    strokePointerId?.let { pointerId ->
+                        if (strokeInFlight && penInputPolicy.ownsStroke(pointerId.value)) {
+                            if (strokeIsPen) onDrawEnd() else drawingState?.onDrawCancel()
+                        }
                         strokeInFlight = false
+                        penInputPolicy.onStrokeFinished(pointerId.value)
                     }
                     isDrawingStroke = false
                     eraserPosition = null

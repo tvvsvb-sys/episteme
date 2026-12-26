@@ -6,12 +6,11 @@
 // annotation math stays in normalized page coords.
 package com.aryan.reader.pdf
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.positionChanged
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.shared.pdf.sharedPdfSelectionDispatchSlopPx
@@ -46,7 +45,8 @@ private fun normToDoc(page: PdfPageLayout, norm: PdfPoint): Offset {
 /**
  * Handles the SELECT gesture stream: tap-to-select, drag-to-move, corner /
  * rotate handles, and freeform lasso. Multi-touch cancels the active session
- * (transforms revert, lassos discard) so pinch-zoom always wins.
+ * (transforms revert, lassos discard) so pinch-zoom always wins. A pen session
+ * is never canceled by touches: those are the resting hand.
  */
 internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     layoutInfo: List<PdfPageLayout>,
@@ -54,6 +54,7 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     touchSlopPx: Float,
     handleSlopPx: Float,
     isStylusOnlyMode: Boolean,
+    penInputPolicy: PdfPenInputPolicy,
     selection: PdfInkSelection,
     annotationsProvider: (pageIndex: Int) -> List<PdfAnnotation>,
     pageAspectProvider: (pageIndex: Int) -> Float,
@@ -64,14 +65,10 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     onTransformUpdate: (pageIndex: Int, transform: PdfSelectionTransform) -> Unit,
     onTransformEnd: (commit: Boolean) -> Unit,
 ) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        if (isStylusOnlyMode && down.type == PointerType.Touch) {
-            return@awaitEachGesture
-        }
+    awaitEachPdfInkDown(penInputPolicy, isStylusOnlyMode) { down ->
         val camera = cameraProvider()
         val downDoc = camera.toDoc(down.position)
-        val page = layoutInfo.pageAtDocY(downDoc.y) ?: return@awaitEachGesture
+        val page = layoutInfo.pageAtDocY(downDoc.y) ?: return@awaitEachPdfInkDown
         val aspect = pageAspectProvider(page.index)
         val startNorm = docToNorm(page, downDoc)
         val pageAnnotations = annotationsProvider(page.index)
@@ -96,13 +93,14 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
                     selectionBounds = selectionBounds,
                     startNorm = startNorm,
                     downId = down.id,
+                    penInputPolicy = penInputPolicy,
                     cameraProvider = cameraProvider,
                     pageAspectProvider = pageAspectProvider,
                     onTransformStart = onTransformStart,
                     onTransformUpdate = onTransformUpdate,
                     onTransformEnd = onTransformEnd,
                 )
-                return@awaitEachGesture
+                return@awaitEachPdfInkDown
             }
         }
 
@@ -125,6 +123,7 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
                 hitId = hit.id,
                 startNorm = startNorm,
                 downId = down.id,
+                penInputPolicy = penInputPolicy,
                 touchSlopPx = touchSlopPx,
                 cameraProvider = cameraProvider,
                 onTapResult = onTapResult,
@@ -132,7 +131,7 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
                 onTransformUpdate = onTransformUpdate,
                 onTransformEnd = onTransformEnd,
             )
-            return@awaitEachGesture
+            return@awaitEachPdfInkDown
         }
 
         // 2b. Inside the selection box but not on a stroke: drag moves the
@@ -146,6 +145,7 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
                 hitId = "",
                 startNorm = startNorm,
                 downId = down.id,
+                penInputPolicy = penInputPolicy,
                 touchSlopPx = touchSlopPx,
                 cameraProvider = cameraProvider,
                 onTapResult = { _, _ -> },
@@ -153,13 +153,14 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
                 onTransformUpdate = onTransformUpdate,
                 onTransformEnd = onTransformEnd,
             )
-            return@awaitEachGesture
+            return@awaitEachPdfInkDown
         }
 
         // 3. Empty space: tap clears, drag lassos.
         runLassoSession(
             page = page,
             downId = down.id,
+            penInputPolicy = penInputPolicy,
             touchSlopPx = touchSlopPx,
             pageAspectRatio = aspect,
             cameraProvider = cameraProvider,
@@ -172,12 +173,20 @@ internal suspend fun PointerInputScope.detectPdfInkSelectionGestures(
     }
 }
 
+/** A finger session ends for a second finger, or for the pen when the finger was the palm. */
+private fun PdfPenInputPolicy.endsSelectionSession(event: PointerEvent, downId: PointerId): Boolean {
+    if (isPenPressed(downId.value)) return false
+    if (!ownsStroke(downId.value)) return true
+    return event.changes.any { it.id != downId && it.pressed && !isTouchRejected(it.id.value) }
+}
+
 private suspend fun AwaitPointerEventScope.runSelectionTransformSession(
     page: PdfPageLayout,
     handle: PdfSelectionHandle,
     selectionBounds: androidx.compose.ui.geometry.Rect,
     startNorm: PdfPoint,
-    downId: androidx.compose.ui.input.pointer.PointerId,
+    downId: PointerId,
+    penInputPolicy: PdfPenInputPolicy,
     cameraProvider: () -> PdfSelectionCamera,
     pageAspectProvider: (pageIndex: Int) -> Float,
     onTransformStart: (pageIndex: Int) -> Unit,
@@ -196,11 +205,12 @@ private suspend fun AwaitPointerEventScope.runSelectionTransformSession(
             // Deliberately not consumed (unlike the shared engine): this is a
             // single document-level stream sharing arbitration with pinch-zoom,
             // so the second finger must still reach the zoom handler.
-            if (event.changes.any { it.id != downId && it.pressed }) {
+            if (penInputPolicy.endsSelectionSession(event, downId)) {
                 cancelled = true
                 break
             }
             val change = event.changes.firstOrNull { it.id == downId }
+            if (change == null && penInputPolicy.isPenPressed(downId.value)) continue
             if (change == null || !change.pressed) break
             if (change.positionChanged()) {
                 val doc = cameraProvider().toDoc(change.position)
@@ -249,7 +259,8 @@ private suspend fun AwaitPointerEventScope.runTapOrMoveSession(
     page: PdfPageLayout,
     hitId: String,
     startNorm: PdfPoint,
-    downId: androidx.compose.ui.input.pointer.PointerId,
+    downId: PointerId,
+    penInputPolicy: PdfPenInputPolicy,
     touchSlopPx: Float,
     cameraProvider: () -> PdfSelectionCamera,
     onTapResult: (pageIndex: Int, annotationId: String?) -> Unit,
@@ -264,11 +275,12 @@ private suspend fun AwaitPointerEventScope.runTapOrMoveSession(
             val event = awaitPointerEvent()
             // Pressed-only pinch cancellation (see the transform session above
             // for why the rival finger is not consumed here).
-            if (event.changes.any { it.id != downId && it.pressed }) {
+            if (penInputPolicy.endsSelectionSession(event, downId)) {
                 cancelled = true
                 break
             }
             val change = event.changes.firstOrNull { it.id == downId }
+            if (change == null && penInputPolicy.isPenPressed(downId.value)) continue
             if (change == null || !change.pressed) break
             if (change.positionChanged()) {
                 val doc = cameraProvider().toDoc(change.position)
@@ -308,7 +320,8 @@ private suspend fun AwaitPointerEventScope.runTapOrMoveSession(
 
 private suspend fun AwaitPointerEventScope.runLassoSession(
     page: PdfPageLayout,
-    downId: androidx.compose.ui.input.pointer.PointerId,
+    downId: PointerId,
+    penInputPolicy: PdfPenInputPolicy,
     touchSlopPx: Float,
     pageAspectRatio: Float,
     cameraProvider: () -> PdfSelectionCamera,
@@ -333,11 +346,12 @@ private suspend fun AwaitPointerEventScope.runLassoSession(
             val event = awaitPointerEvent()
             // Pressed-only pinch cancellation (see the transform session above
             // for why the rival finger is not consumed here).
-            if (event.changes.any { it.id != downId && it.pressed }) {
+            if (penInputPolicy.endsSelectionSession(event, downId)) {
                 cancelled = true
                 break
             }
             val change = event.changes.firstOrNull { it.id == downId }
+            if (change == null && penInputPolicy.isPenPressed(downId.value)) continue
             if (change == null || !change.pressed) break
             if (!hasStart) {
                 startScreen = change.position

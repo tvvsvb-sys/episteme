@@ -39,6 +39,7 @@ internal suspend fun PointerInputScope.detectPdfTapAndOneHandZoomGestures(
     canStartOneHandZoom: () -> Boolean,
     canHandleQuickDoubleTap: () -> Boolean = { true },
     consumeSingleTap: Boolean = true,
+    acceptsDown: (PointerInputChange) -> Boolean = { true },
     onTap: (Offset) -> Unit,
     onQuickDoubleTap: (Offset) -> Unit,
     onOneHandZoomHoldStart: (Offset) -> Unit,
@@ -47,6 +48,7 @@ internal suspend fun PointerInputScope.detectPdfTapAndOneHandZoomGestures(
 ) {
     awaitEachGesture {
         val firstDown = awaitFirstDown(requireUnconsumed = false)
+        if (!acceptsDown(firstDown)) return@awaitEachGesture
         pdfZoomDiagnostic(
             "detector firstDown position=${firstDown.position.traceString()} consumed=${firstDown.isConsumed} " +
                 "consumeSingleTap=$consumeSingleTap"

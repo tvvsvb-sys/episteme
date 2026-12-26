@@ -7183,6 +7183,20 @@ internal class PdfViewerTextBoxSurfaceState {
  */
 @Stable
 private class PdfViewerSurfaceState {
+    /** Undoes what a palm drew or erased before the pen landed. */
+    fun discardTouchStroke() {
+        val wasErasing = drawingState.isStrokeInProgress && drawingState.currentAnnotation == null
+        drawingState.onDrawCancel()
+        if (!wasErasing || erasedAnnotationsFromStroke.isEmpty()) return
+        var annotations by allAnnotations
+        val restored = annotations.toMutableMap()
+        erasedAnnotationsFromStroke.forEach { (pageIndex, erased) ->
+            restored[pageIndex] = restored[pageIndex].orEmpty() + erased
+        }
+        annotations = restored
+        erasedAnnotationsFromStroke.clear()
+    }
+
     var richTextController: RichTextController? = null
     val selectedTool: androidx.compose.runtime.MutableState<InkType> = mutableStateOf(InkType.PEN)
     var density: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Density> =
@@ -7288,6 +7302,9 @@ private class PdfViewerSurfaceState {
     var textBoxPendingSelection: TextBoxPendingSelection? by androidx.compose.runtime.mutableStateOf(null)
     var textBoxPendingSelectionToken: Long by androidx.compose.runtime.mutableStateOf(0L)
     var isDrawingActive: Boolean by androidx.compose.runtime.mutableStateOf(false)
+
+    // Shared by every page: in two-page view the hand rests on one page and the pen is on the other.
+    val penInputPolicy = PdfPenInputPolicy()
     lateinit var viewConfiguration: androidx.compose.ui.platform.ViewConfiguration
     lateinit var currentActiveScale: PdfViewerMutableValue<Float>
     lateinit var currentActiveOffset: PdfViewerMutableValue<Offset>
@@ -7875,6 +7892,17 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .pdfPenInputGuard(
+                policy = surfaceState.penInputPolicy,
+                isInkMode = { surfaceState.isDrawingActive },
+                onTouchTakeover = { takeover ->
+                    if (takeover == PdfTouchTakeover.STROKE) {
+                        surfaceState.discardTouchStroke()
+                    } else if (displayMode == DisplayMode.PAGINATION) {
+                        surfaceState.coroutineScope.launch { pagerState.returnToSettledPage() }
+                    }
+                },
+            )
     ) {
         val documentPresentation = selectMobilePdfDocumentPresentation(
             loading = isLoadingDocument,
@@ -8498,7 +8526,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         redoStack.clear()
                                     }
 
-                                    if (selectedTool == InkType.ERASER && erasedAnnotationsFromStroke.isNotEmpty()) {
+                                    if (erasedAnnotationsFromStroke.isNotEmpty()) {
                                         val removalMap =
                                             erasedAnnotationsFromStroke.mapValues {
                                                 it.value.toList()
@@ -8525,6 +8553,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                     isTextDockDraggingValue
                                 ),
                                 isStylusOnlyMode = isStylusOnlyMode,
+                                penInputPolicy = surfaceState.penInputPolicy,
                                 stylusButtonHovering = stylusButtonHovering,
                                 isEditMode = isDrawingActive,
                                 inkSelection = inkSelection,
@@ -12271,13 +12300,22 @@ private fun PdfViewerPaginationPage(
                             isScrollLocked,
                             totalDisplayPages
                         ) {
-                            if (!useSharedSpreadZoom || isDrawingActive) return@pointerInput
+                            if (!useSharedSpreadZoom) return@pointerInput
                             val touchSlop = viewConfiguration.touchSlop
                             val decay = splineBasedDecay<Float>(this)
                             val velocityTracker = VelocityTracker()
 
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                // While annotating only navigating fingers move the spread;
+                                // the pen, and fingers that draw, belong to the pages.
+                                if (isDrawingActive && (
+                                        down.type.isPdfPen ||
+                                            !surfaceState.penInputPolicy.fingersNavigate(isStylusOnlyMode)
+                                        )
+                                ) {
+                                    return@awaitEachGesture
+                                }
                                 spreadPanFlingJob?.cancel()
                                 spreadPanFlingJob = null
                                 velocityTracker.resetTracking()
@@ -12289,9 +12327,13 @@ private fun PdfViewerPaginationPage(
                                 var velocityAccumulator = Offset.Zero
                                 var mode = 0
                                 var hasConsumedGesture = false
+                                var wasPalmRejected = false
 
                                 do {
                                     val event = awaitPointerEvent()
+                                    if (surfaceState.penInputPolicy.rejectsAnyTouchOf(event)) {
+                                        wasPalmRejected = true
+                                    }
                                     val canceled = event.changes.any { it.isConsumed }
                                     if (canceled) {
                                         Timber.tag(PDF_ONE_HAND_ZOOM_TRACE_TAG).d(
@@ -12453,7 +12495,7 @@ private fun PdfViewerPaginationPage(
                                         currentActiveOffset = Offset.Zero
                                         currentPageScale = 1f
                                     }
-                                } else if (hasConsumedGesture && mode == 1 && currentActiveScale > 1f) {
+                                } else if (hasConsumedGesture && !wasPalmRejected && mode == 1 && currentActiveScale > 1f) {
                                     val velocity = velocityTracker.calculateVelocity()
                                     val flingX = if (!isScrollLocked && abs(velocity.x) > PDF_SPREAD_PAN_FLING_MIN_VELOCITY) {
                                         velocity.x * PDF_SPREAD_PAN_FLING_MULTIPLIER
@@ -12925,7 +12967,7 @@ private fun PdfViewerPaginationPage(
                 redoStack.clear()
             }
 
-            if (selectedTool == InkType.ERASER && erasedAnnotationsFromStroke.isNotEmpty()) {
+            if (erasedAnnotationsFromStroke.isNotEmpty()) {
                 val removalMap =
                     erasedAnnotationsFromStroke.mapValues {
                         it.value.toList()
@@ -12990,6 +13032,7 @@ private fun PdfViewerPaginationPage(
         },
         richTextController = richTextController,
         isStylusOnlyMode = isStylusOnlyMode,
+        penInputPolicy = surfaceState.penInputPolicy,
         stylusButtonHovering = stylusButtonHovering,
         isAutoScrollPlaying = isAutoScrollPlaying,
         isHighlighterSnapEnabled = isHighlighterSnapEnabled,
