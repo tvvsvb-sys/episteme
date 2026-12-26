@@ -4494,6 +4494,9 @@ internal fun EpistemeDesktopApp(
                                     SharedSettingsAction.CUSTOM_FONTS -> selectAppTab(SharedAppTab.CUSTOM_FONTS)
                                     SharedSettingsAction.HELP_FEEDBACK -> selectAppTab(SharedAppTab.FEEDBACK)
                                     SharedSettingsAction.SUPPORT -> selectAppTab(SharedAppTab.SUPPORT)
+                                    // Only emitted by hosts that keep these two in Settings.
+                                    SharedSettingsAction.LISTEN,
+                                    SharedSettingsAction.CATALOGS -> Unit
                                     SharedSettingsAction.ABOUT -> selectAppTab(SharedAppTab.ABOUT)
                                     SharedSettingsAction.CLEAR_BOOK_CACHE -> showClearBookCacheDialog = true
                                     SharedSettingsAction.CLEAR_REFLOW_CACHE,

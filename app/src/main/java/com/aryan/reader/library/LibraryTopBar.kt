@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -76,8 +75,9 @@ internal fun LibraryTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (search != null) {
-                SearchField(search, focused, { focused = it }, if (compact) Modifier.weight(1f) else Modifier.weight(1f, fill = false).widthIn(max = 420.dp))
-                if (!compact) Spacer(Modifier.weight(0.001f))
+                Box(Modifier.weight(1f)) {
+                    SearchField(search, focused, { focused = it }, Modifier.widthIn(max = if (compact) 640.dp else 420.dp).fillMaxWidth())
+                }
             } else {
                 LibraryTitle(title.orEmpty(), onBack, Modifier.weight(1f))
             }

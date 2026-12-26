@@ -83,6 +83,7 @@ internal fun RecentFileItem.knownAuthor(): String? =
 internal fun BookCover(item: RecentFileItem, modifier: Modifier = Modifier) {
     val plain = LocalEInkDisplay.current.enabled
     val shadow = libraryColors.shadow
+    val paper = libraryColors.solid
     ThemedBookCover(
         item = item,
         contentDescription = null,
@@ -95,6 +96,8 @@ internal fun BookCover(item: RecentFileItem, modifier: Modifier = Modifier) {
                 } else {
                     Modifier
                         .shadow(5.dp, BookCoverShape, ambientColor = shadow, spotColor = shadow)
+                        // Paper keeps the place while a cover is still being read from storage.
+                        .background(paper)
                         .drawWithContent {
                             drawContent()
                             drawRect(
@@ -210,7 +213,7 @@ private fun TileCover(item: RecentFileItem, state: BookTileState, modifier: Modi
 private fun TileText(item: RecentFileItem, title: String, status: String, modifier: Modifier, showDetails: Boolean) {
     val soft = libraryColors.inkSoft
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleSmall, color = libraryColors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         item.knownAuthor()?.takeIf { showDetails }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

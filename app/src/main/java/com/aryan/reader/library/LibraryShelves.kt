@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -115,17 +116,15 @@ internal fun ShelfGrid(
 private fun CoverFan(shelf: Shelf, modifier: Modifier) {
     val books = shelf.books.take(3)
     Box(modifier, contentAlignment = Alignment.BottomStart) {
-        if (books.isEmpty()) EmptyPlace(Modifier.fillMaxSize(0.94f))
+        if (books.isEmpty()) EmptyPlace(Modifier.fillMaxHeight(0.94f))
         books.forEachIndexed { place, book ->
             BookCover(
                 book,
-                Modifier.zIndex(3f - place).offset(x = (place * 46).dp).fillMaxHeightBy(0.98f - place * 0.09f),
+                Modifier.zIndex(3f - place).offset(x = (place * 46).dp).fillMaxHeight(0.98f - place * 0.09f),
             )
         }
     }
 }
-
-private fun Modifier.fillMaxHeightBy(part: Float) = this.then(Modifier.fillMaxSize(part).aspectRatio(BookCoverRatio, matchHeightConstraintsFirst = true))
 
 @Composable
 private fun EmptyPlace(modifier: Modifier) {

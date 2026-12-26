@@ -35,10 +35,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +57,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aryan.reader.BuildConfig
 import com.aryan.reader.R
 import com.aryan.reader.shared.ui.AppIcon
 import com.aryan.reader.shared.ui.MobileUnifiedLibrarySection
@@ -79,19 +80,27 @@ internal data class LibraryDestination(
     val label: Int,
 )
 
+/** The places a reader of PDFs and exercise books needs. Listen and catalogs open from Settings. */
 internal val LibraryDestinations: List<LibraryDestination> = buildList {
     add(LibraryDestination(MobileUnifiedLibrarySection.HOME, LibraryIcons.Home, R.string.unified_library_home))
     add(LibraryDestination(MobileUnifiedLibrarySection.SHELVES, LibraryIcons.Shelves, R.string.tab_shelves))
-    add(LibraryDestination(MobileUnifiedLibrarySection.AUDIOBOOKS, LibraryIcons.Listen, R.string.listen_title))
     add(LibraryDestination(MobileUnifiedLibrarySection.TAGS, LibraryIcons.Tags, R.string.section_tags))
     add(LibraryDestination(MobileUnifiedLibrarySection.FOLDERS, LibraryIcons.Folders, R.string.tab_folders))
-    if (!BuildConfig.IS_OFFLINE) {
-        add(LibraryDestination(MobileUnifiedLibrarySection.CATALOGS, LibraryIcons.Catalogs, R.string.tab_catalogs))
-    }
 }
 
-/** The first three have their own place in the compact dock; the rest are under More. */
-private const val DockPlaces = 3
+/** The compact dock has room for these; Tags and Settings are under More. */
+private val DockSections = listOf(MobileUnifiedLibrarySection.HOME, MobileUnifiedLibrarySection.SHELVES, MobileUnifiedLibrarySection.FOLDERS)
+
+internal fun librarySectionLabel(section: MobileUnifiedLibrarySection): Int = when (section) {
+    MobileUnifiedLibrarySection.AUDIOBOOKS -> R.string.listen_title
+    MobileUnifiedLibrarySection.CATALOGS -> R.string.tab_catalogs
+    else -> LibraryDestinations.first { it.section == section }.label
+}
+
+/** Listen and Catalogs belong to Settings in the navigation. */
+internal fun isSettingsPlace(section: MobileUnifiedLibrarySection): Boolean =
+    LibraryDestinations.none { it.section == section }
+
 private val DockClearance = 92.dp
 
 /**
@@ -116,6 +125,7 @@ internal fun LibraryShell(
     content: @Composable (MobileUnifiedLibrarySection, LibraryLayout, PaddingValues) -> Unit,
 ) {
     val motion = EpistemeDesign.motion
+    CompositionLocalProvider(LocalContentColor provides libraryColors.ink) {
     BoxWithConstraints(modifier.fillMaxSize().libraryDesk()) {
         val layout = libraryLayout(maxWidth.value)
         val compact = layout == LibraryLayout.COMPACT
@@ -164,6 +174,7 @@ internal fun LibraryShell(
             ) { selectionTray?.invoke(layout) }
         }
     }
+    }
 }
 
 @Composable
@@ -203,7 +214,7 @@ private fun LibrarySideBar(
                 }
             }
             Spacer(Modifier.weight(1f))
-            SideBarItem(LibraryIcons.Settings, stringResource(R.string.settings), false, wide, "UnifiedLibraryRail_SETTINGS", onSettings)
+            SideBarItem(LibraryIcons.Settings, stringResource(R.string.settings), isSettingsPlace(section), wide, "UnifiedLibraryRail_SETTINGS", onSettings)
         }
     }
 }
@@ -260,17 +271,16 @@ private fun LibraryDock(
         Row(
             Modifier.weight(1f).libraryPanel(EpistemeShapes.panel, elevation = 10.dp).heightIn(min = EpistemeSizes.tray).padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
-            LibraryDestinations.take(DockPlaces).forEach { place ->
+            LibraryDestinations.filter { it.section in DockSections }.forEach { place ->
                 DockItem(place.icon, stringResource(place.label), section == place.section, Modifier.weight(1f)) { onSection(place.section) }
             }
             Box(Modifier.weight(1f)) {
-                val rest = LibraryDestinations.drop(DockPlaces)
-                DockItem(LibraryIcons.More, stringResource(R.string.library_more), rest.any { it.section == section }, Modifier.fillMaxWidth()) { more = true }
+                val rest = LibraryDestinations.filter { it.section !in DockSections }
+                DockItem(LibraryIcons.More, stringResource(R.string.library_more), section !in DockSections, Modifier.fillMaxWidth()) { more = true }
                 LibraryPopover(more, { more = false }, width = 220.dp) {
                     rest.forEach { place ->
                         PopoverRow(stringResource(place.label), { more = false; onSection(place.section) }, icon = place.icon)
                     }
-                    PopoverDivider()
                     PopoverRow(stringResource(R.string.settings), { more = false; onSettings() }, icon = LibraryIcons.Settings)
                 }
             }

@@ -8991,6 +8991,9 @@ private fun ReaderIosApp(
                                         }
                                         SharedSettingsAction.HELP_FEEDBACK -> utilityScreen = IosUtilityScreen.FEEDBACK
                                         SharedSettingsAction.SUPPORT -> Unit // Removed for App Review 3.1.1; donations must use IAP.
+                                        // Only emitted by hosts that keep these two in Settings.
+                                        SharedSettingsAction.LISTEN,
+                                        SharedSettingsAction.CATALOGS -> Unit
                                         SharedSettingsAction.ABOUT -> utilityScreen = IosUtilityScreen.ABOUT
                                         SharedSettingsAction.AI_SETTINGS -> utilityScreen = IosUtilityScreen.AI_SETTINGS
                                         SharedSettingsAction.DEVICE_MANAGEMENT -> utilityScreen = IosUtilityScreen.DEVICES

@@ -131,7 +131,8 @@ import com.aryan.reader.library.BookOpeningLayer
 import com.aryan.reader.library.CardGrowth
 import com.aryan.reader.library.ChoosingBar
 import com.aryan.reader.library.ChoosingTray
-import com.aryan.reader.library.LibraryDestinations
+import com.aryan.reader.library.isSettingsPlace
+import com.aryan.reader.library.librarySectionLabel
 import com.aryan.reader.library.LibraryHome
 import com.aryan.reader.library.LibraryHomeActions
 import com.aryan.reader.library.LibraryHomeState
@@ -550,6 +551,19 @@ fun UnifiedLibraryScreen(
     // leaving search. Reads the IME inset directly so no shared-API change
     // is needed; dialogs still win because they register back later (LIFO).
     val isKeyboardOpen = WindowInsets.isImeVisible
+    // Listen and Catalogs open from Settings and go back there. A link or notification that opens
+    // them directly goes back to home instead.
+    fun leaveSettingsPlace() {
+        val handle = navController.currentBackStackEntry?.savedStateHandle
+        val fromSettings = handle?.remove<Boolean>(OPENED_FROM_SETTINGS) == true
+        viewModel.setUnifiedLibrarySection(UnifiedLibrarySection.HOME.persistedValue)
+        if (fromSettings) {
+            handle[RETURNING_TO_SETTINGS] = true
+            navController.navigateIfReady(com.aryan.reader.shared.ui.SharedMobileAppDestination.SETTINGS)
+        }
+    }
+    BackHandler(enabled = isSettingsPlace(section)) { leaveSettingsPlace() }
+
     // System back unwinds library layers innermost-first: selection, then an
     // open keyboard, then an active HOME search (query + results), then shelf
     // navigation. Search must clear before shelf-up so a filtered shelf view
@@ -698,7 +712,6 @@ fun UnifiedLibraryScreen(
         LibraryPopover(expanded, onDismiss, width = 230.dp) {
             PopoverRow(stringResource(R.string.library_choose_files), { onDismiss(); importFiles() }, icon = LibraryIcons.File)
             PopoverRow(stringResource(R.string.fab_add_folder), { onDismiss(); addFolder() }, icon = LibraryIcons.Folders)
-            PopoverRow(stringResource(R.string.library_add_audiobooks), { onDismiss(); showAudiobookAddSheet = true }, icon = LibraryIcons.Listen)
         }
     }
 
@@ -844,8 +857,12 @@ fun UnifiedLibraryScreen(
                         ?: selectedTagId?.takeIf { inTagDetail }?.let { id -> uiState.allTags.find { it.id == id }?.name }
                     LibraryTopBar(
                         layout = layout,
-                        title = shelfOrTag ?: LibraryDestinations.firstOrNull { it.section == section }?.let { stringResource(it.label) },
-                        onBack = navigateBack.takeIf { shelfOrTag != null },
+                        title = shelfOrTag ?: stringResource(librarySectionLabel(section)),
+                        onBack = when {
+                            shelfOrTag != null -> navigateBack
+                            isSettingsPlace(section) -> ::leaveSettingsPlace
+                            else -> null
+                        },
                         search = if (section == UnifiedLibrarySection.HOME) {
                             LibrarySearch(query, { query = it }, uiState.libraryState.searchInsideFiles, viewModel::setSearchInsideFiles)
                         } else {

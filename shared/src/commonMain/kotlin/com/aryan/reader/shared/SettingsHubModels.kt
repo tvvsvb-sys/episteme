@@ -25,6 +25,7 @@ enum class SharedSettingsDestination {
     EPUB_TEXT,
     PDF_COMICS,
     APP_LIBRARY,
+    LISTEN_CATALOGS,
     TTS_AI,
     SYNC_ACCOUNT,
     STORAGE_PRIVACY,
@@ -43,6 +44,7 @@ fun SharedSettingsDestination.parentDestination(): SharedSettingsDestination? {
         SharedSettingsDestination.EPUB_TEXT,
         SharedSettingsDestination.PDF_COMICS,
         SharedSettingsDestination.APP_LIBRARY,
+        SharedSettingsDestination.LISTEN_CATALOGS,
         SharedSettingsDestination.TTS_AI,
         SharedSettingsDestination.SYNC_ACCOUNT,
         SharedSettingsDestination.STORAGE_PRIVACY,
@@ -91,7 +93,9 @@ enum class SharedSettingsAction {
     DEBUG_MARKETING_THEME,
     HELP_FEEDBACK,
     SUPPORT,
-    ABOUT
+    ABOUT,
+    LISTEN,
+    CATALOGS
 }
 
 enum class SharedSettingsPageKind {
@@ -424,6 +428,9 @@ data class SharedSettingsHubInput(
     val includeDebugMarketingThemeToggle: Boolean = false,
     val debugMarketingThemeEnabled: Boolean = false,
     val supportProjectAvailable: Boolean = true,
+    /** Hosts whose library navigation leaves audio and online catalogs to Settings turn these on. */
+    val includeListen: Boolean = false,
+    val includeCatalogs: Boolean = false,
     val isTabsEnabled: Boolean = true,
     val isSyncEnabled: Boolean = false,
     val isFolderSyncEnabled: Boolean = false,
@@ -440,9 +447,10 @@ data class SharedSettingsHubInput(
 
 fun sharedSettingsHubModel(input: SharedSettingsHubInput): SharedSettingsHubModel {
     val specs = listOf(
-        input.epubTextCategory(),
-        input.pdfComicsCategory(),
         input.appLibraryCategory(),
+        input.pdfComicsCategory(),
+        input.epubTextCategory(),
+        input.listenAndCatalogsCategory(),
         input.speechAndAiCategory(),
         input.syncAndAccountCategory(),
         input.storageAndPrivacyCategory(),
@@ -690,6 +698,37 @@ private fun SharedSettingsHubInput.appLibraryCategory(): SharedSettingsCategoryS
             SharedSettingsItemGroup(header = t("section_appearance", "Appearance"), items = appearanceRows),
             SharedSettingsItemGroup(header = t("section_library_files", "Library & files"), items = libraryRows)
         )
+    )
+}
+
+private fun SharedSettingsHubInput.listenAndCatalogsCategory(): SharedSettingsCategorySpec {
+    val rows = buildList {
+        if (includeListen) {
+            add(
+                item(
+                    action = SharedSettingsAction.LISTEN,
+                    title = t("listen_title", "Listen"),
+                    summary = t("listen_summary", "Audiobooks and books read aloud"),
+                    keywords = listOf("audiobook", "audio", "player", "read aloud")
+                )
+            )
+        }
+        if (includeCatalogs) {
+            add(
+                item(
+                    action = SharedSettingsAction.CATALOGS,
+                    title = t("catalogs_title", "Catalogs"),
+                    summary = t("catalogs_summary", "Find and download books from online catalogs"),
+                    keywords = listOf("opds", "online", "download")
+                )
+            )
+        }
+    }
+    return SharedSettingsCategorySpec(
+        destination = SharedSettingsDestination.LISTEN_CATALOGS,
+        title = if (includeCatalogs) t("listen_catalogs_title", "Listen & Catalogs") else t("listen_title", "Listen"),
+        summary = t("listen_catalogs_summary", "Audiobooks, books read aloud, and online catalogs"),
+        groups = listOf(SharedSettingsItemGroup(items = rows))
     )
 }
 

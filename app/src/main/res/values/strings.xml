@@ -153,8 +153,13 @@
     <string name="library_empty_title">Add your first book</string>
     <string name="library_empty_formats">PDF, EPUB, comics and documents all work.</string>
     <string name="library_choose_files">Choose files</string>
-    <string name="library_add_audiobooks">Add audiobooks</string>
     <string name="app_theme_app_default">Episteme</string>
+    <string name="settings_hub_listen_title">Listen</string>
+    <string name="settings_hub_listen_summary">Audiobooks and books read aloud</string>
+    <string name="settings_hub_catalogs_title">Catalogs</string>
+    <string name="settings_hub_catalogs_summary">Find and download books from online catalogs</string>
+    <string name="settings_hub_listen_catalogs_title">Listen &amp; Catalogs</string>
+    <string name="settings_hub_listen_catalogs_summary">Audiobooks, books read aloud, and online catalogs</string>
     <string name="library_content_search_more_matches">%1$d more matches</string>
     <string name="library_content_search_fewer_matches">Show fewer</string>
     <plurals name="library_content_search_match_count">

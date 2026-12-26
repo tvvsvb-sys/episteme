@@ -1,5 +1,6 @@
 package com.aryan.reader.shared.ui
 
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
@@ -645,7 +646,7 @@ private fun SettingsRow(
                 }
             )
             // A switch needs to say what it changes; everything else is explained by what it opens.
-            if (isToggle) {
+            if (isToggle || item.action.opensLibraryPlace()) {
                 Text(
                     text = readerSharedText(item.summary),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1064,14 +1065,18 @@ private fun SettingsToggleLine(
     }
 }
 
+private fun SharedSettingsAction.opensLibraryPlace(): Boolean =
+    this == SharedSettingsAction.LISTEN || this == SharedSettingsAction.CATALOGS
+
 private fun SharedSettingsDestination.iconForSettingsDestination(): ImageVector {
     return when (this) {
         SharedSettingsDestination.EPUB_TEXT -> Icons.AutoMirrored.Filled.MenuBook
         SharedSettingsDestination.PDF_COMICS -> Icons.Default.Description
         SharedSettingsDestination.APP_LIBRARY -> Icons.Default.Palette
-        SharedSettingsDestination.TTS_AI -> Icons.Default.GraphicEq
+        SharedSettingsDestination.TTS_AI -> Icons.Default.Psychology
         SharedSettingsDestination.SYNC_ACCOUNT -> Icons.Default.Sync
         SharedSettingsDestination.STORAGE_PRIVACY -> Icons.Default.Policy
+        SharedSettingsDestination.LISTEN_CATALOGS -> Icons.Default.GraphicEq
         SharedSettingsDestination.HELP_ABOUT -> Icons.Default.Info
         SharedSettingsDestination.ROOT -> Icons.Default.Settings
         SharedSettingsDestination.EPUB_FORMAT,
