@@ -20,8 +20,11 @@
 package com.aryan.reader.pdf.sound
 
 /** Audio-thread side: polls a [PenStrokeTracker] and renders what it finds. No Android types. */
-class PenSoundRenderer(private val tracker: PenStrokeTracker, sampleRate: Int) {
-    private val synth = PenSoundSynth(sampleRate)
+class PenSoundRenderer(
+    private val tracker: PenStrokeTracker,
+    sampleRate: Int,
+    private val synth: PenSoundSynth = PenSoundSynth(sampleRate)
+) {
     private var heardTaps = tracker.tapCount
 
     val isSilent: Boolean get() = synth.isSilent
@@ -43,6 +46,6 @@ class PenSoundRenderer(private val tracker: PenStrokeTracker, sampleRate: Int) {
             heardTaps = taps
             if (audible) synth.tap(tool)
         }
-        synth.render(out, frames, tool, if (audible) tracker.speedAt(nowNanos) else 0f, volume)
+        synth.render(out, frames, tool, if (audible) tracker.speedAt(nowNanos) else 0f, volume, tracker.heading)
     }
 }

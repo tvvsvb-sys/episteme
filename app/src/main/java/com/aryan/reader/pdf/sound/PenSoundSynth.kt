@@ -35,67 +35,10 @@ private const val ATTACK_SECONDS = 0.007f
 private const val RELEASE_SECONDS = 0.014f
 private const val TONE_SECONDS = 0.020f
 private const val VOLUME_SECONDS = 0.010f
-private const val GRAIN_RISE_SECONDS = 0.00025f
 private const val TAP_RISE_SECONDS = 0.0012f
 
-/**
- * How one tool rubs on paper.
- *
- * Two noise bands: a fixed low "body" (the barrel and the page) and a "scratch"
- * band that slides up with speed. Both are multiplied by random grains, one per
- * paper fibre crossed, so their rate also follows speed.
- */
-private class PenTimbre(
-    val level: Float,
-    val bodyHz: Float,
-    val bodyMix: Float,
-    val scratchLowHz: Float,
-    val scratchHighHz: Float,
-    val scratchQ: Float,
-    /** 0 = smooth hiss, 1 = only separate grains. */
-    val grainDepth: Float,
-    val grainsPerDp: Float,
-    val grainSeconds: Float,
-    val tapHz: Float,
-    val tapLevel: Float,
-    val tapSeconds: Float
-)
-
-private fun timbreOf(tool: PenSoundTool): PenTimbre = when (tool) {
-    PenSoundTool.PENCIL -> PenTimbre(
-        level = 0.150f, bodyHz = 1100f, bodyMix = 0.45f,
-        scratchLowHz = 2600f, scratchHighHz = 5200f, scratchQ = 0.8f,
-        grainDepth = 0.85f, grainsPerDp = 0.45f, grainSeconds = 0.0018f,
-        tapHz = 1500f, tapLevel = 0.040f, tapSeconds = 0.007f
-    )
-    PenSoundTool.PEN -> PenTimbre(
-        level = 0.070f, bodyHz = 750f, bodyMix = 0.55f,
-        scratchLowHz = 1700f, scratchHighHz = 3400f, scratchQ = 0.7f,
-        grainDepth = 0.20f, grainsPerDp = 0.8f, grainSeconds = 0.0020f,
-        tapHz = 1100f, tapLevel = 0.026f, tapSeconds = 0.007f
-    )
-    PenSoundTool.FOUNTAIN_PEN -> PenTimbre(
-        level = 0.085f, bodyHz = 1900f, bodyMix = 0.20f,
-        scratchLowHz = 3400f, scratchHighHz = 6000f, scratchQ = 1.8f,
-        grainDepth = 0.55f, grainsPerDp = 0.6f, grainSeconds = 0.0012f,
-        tapHz = 2300f, tapLevel = 0.025f, tapSeconds = 0.005f
-    )
-    PenSoundTool.HIGHLIGHTER -> PenTimbre(
-        level = 0.100f, bodyHz = 420f, bodyMix = 0.60f,
-        scratchLowHz = 900f, scratchHighHz = 1900f, scratchQ = 0.6f,
-        grainDepth = 0.15f, grainsPerDp = 0.5f, grainSeconds = 0.0040f,
-        tapHz = 650f, tapLevel = 0.032f, tapSeconds = 0.010f
-    )
-    PenSoundTool.ERASER -> PenTimbre(
-        level = 0.130f, bodyHz = 300f, bodyMix = 0.75f,
-        scratchLowHz = 600f, scratchHighHz = 1200f, scratchQ = 0.8f,
-        grainDepth = 0.70f, grainsPerDp = 0.12f, grainSeconds = 0.0060f,
-        tapHz = 450f, tapLevel = 0.042f, tapSeconds = 0.012f
-    )
-}
-
 /** White noise: xorshift32 with a multiply, because neighbouring raw xorshift values are related. */
-private class NoiseSource(seed: Int) {
+internal class NoiseSource(seed: Int) {
     private var state = if (seed != 0) seed else 1
 
     /** Uniform in [-1, 1]. */
@@ -118,6 +61,7 @@ private class NoiseBand(private val sampleRate: Float) {
     private var inputGain = 0f
     private var state1 = 0f
     private var state2 = 0f
+    private var band = 0f
 
     fun tune(hz: Float, q: Float) {
         val safeHz = hz.coerceAtMost(sampleRate * 0.4f)
@@ -132,12 +76,34 @@ private class NoiseBand(private val sampleRate: Float) {
     }
 
     fun next(noise: Float): Float {
+        step(noise)
+        return k * band
+    }
+
+    private fun step(noise: Float) {
         val v3 = noise * inputGain - state2
         val v1 = a1 * state1 + a2 * v3
         val v2 = state2 + a2 * state1 + a3 * v3
         state1 = 2f * v1 - state1
         state2 = 2f * v2 - state2
-        return k * v1
+        band = v1
+    }
+}
+
+/** Gentle 12 dB per octave low-pass that takes the hiss off a soft tip. */
+private class SoftEdge(private val sampleRate: Float) {
+    private var coefficient = 0f
+    private var first = 0f
+    private var second = 0f
+
+    fun tune(hz: Float) {
+        coefficient = 1f - exp(-2f * PI.toFloat() * hz / sampleRate)
+    }
+
+    fun next(input: Float): Float {
+        first += (input - first) * coefficient
+        second += (first - second) * coefficient
+        return second
     }
 }
 
@@ -145,37 +111,58 @@ private class NoiseBand(private val sampleRate: Float) {
  * Pen-on-paper sound from filtered noise. Pure arithmetic: no Android types and
  * no allocation after construction. Not thread safe; the audio thread owns it.
  */
-class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
+class PenSoundSynth internal constructor(
+    sampleRate: Int,
+    seed: Int,
+    recordingFor: (PenSoundTool) -> PaperRecording? = { null },
+    timbreFor: (PenSoundTool) -> PenTimbre
+) {
+
+    /** @param variant plays that version of every tool; null plays the chosen one. */
+    constructor(sampleRate: Int, seed: Int = 0x5EED, variant: PenSoundVariant? = null) :
+        this(sampleRate, seed, timbreFor = { tool -> penTimbre(tool, variant ?: chosenVariant(tool)) })
+
     private val rate = sampleRate.coerceAtLeast(8_000).toFloat()
-    private val timbres = Array(PenSoundTool.entries.size) { timbreOf(PenSoundTool.entries[it]) }
+    private val timbres = Array(PenSoundTool.entries.size) { timbreFor(PenSoundTool.entries[it]) }
 
     private val body = NoiseBand(rate)
     private val scratch = NoiseBand(rate)
+    private val air = NoiseBand(rate)
+    private val hush = SoftEdge(rate)
+
+    /** Real recordings replace the noise bands for the tools that have one. */
+    private val recordings = Array(PenSoundTool.entries.size) { index ->
+        recordingFor(PenSoundTool.entries[index])?.let { RecordingGrains(it, rate, NoiseSource(seed + index)) }
+    }
+    private var recording: RecordingGrains? = null
     private val tapBand = NoiseBand(rate)
 
     private val attack = smoothing(ATTACK_SECONDS)
     private val release = smoothing(RELEASE_SECONDS)
     private val toneStep = smoothing(TONE_SECONDS)
     private val volumeStep = smoothing(VOLUME_SECONDS)
-    private val grainRise = smoothing(GRAIN_RISE_SECONDS)
     private val driftStep = smoothing(0.05f)
-    private val driftChance = 10f * CONTROL_FRAMES / rate
     private val tapRiseFrames = (TAP_RISE_SECONDS * rate).toInt().coerceAtLeast(1)
 
     // Each source repeats only after 2^32 draws, hours of sound: no loop to notice.
     // Grain timing has its own source, or every grain would drag in the same few noise values.
     private val friction = NoiseSource(seed)
     private val chance = NoiseSource(seed.inv() * 31)
+    private val breath = NoiseSource(seed * 17 + 5)
 
     private var timbre = timbres[PenSoundTool.PEN.ordinal]
     private var framesToControl = 0
     private var levelStage = 0f
     private var level = 0f
     private var speed = 0f
+    private var direction = 0f
+    private var airLevel = 0f
+    private var brightness = 0f
     private var volume = 0f
 
     private var grainImpulse = 0f
     private var grain = 0f
+    private var grainRise = 0f
     private var grainDecay = 0f
     private var grainChance = 0f
     private var grainSize = 0f
@@ -205,12 +192,23 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
         isSilent = false
     }
 
-    /** Writes [frames] mono samples in [-1, 1] for a pen moving at [speedDp] dp per second. */
-    fun render(out: FloatArray, frames: Int, tool: PenSoundTool, speedDp: Float, volume: Float) {
+    /**
+     * Writes [frames] mono samples in [-1, 1] for a pen moving at [speedDp] dp per second.
+     * [heading] runs from -1 (up and left) to 1 (down and right); some tips rub differently each way.
+     */
+    fun render(
+        out: FloatArray,
+        frames: Int,
+        tool: PenSoundTool,
+        speedDp: Float,
+        volume: Float,
+        heading: Float = 0f
+    ) {
         val volumeTarget = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0f
         val wanted = timbres[tool.ordinal]
         val loudness = penSoundLoudness(speedDp)
         val speedTarget = if (loudness > 0f) speedDp.coerceAtMost(3_000f) else 0f
+        val headingTarget = if (heading.isFinite()) heading.coerceIn(-1f, 1f) else 0f
 
         if (isSilent || (level == 0f && tapLevel == 0f && tapRiseLeft == 0)) {
             // Nothing is sounding, so nothing can click: take the new values as they are.
@@ -222,7 +220,9 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
                 return
             }
             timbre = wanted
+            recording = recordings[tool.ordinal]
             speed = speedTarget
+            direction = headingTarget
             framesToControl = 0
             isSilent = false
         }
@@ -231,6 +231,7 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
             // Another tool's timbre may only come in once this one has faded out.
             if (timbre !== wanted && level < 0.003f) {
                 timbre = wanted
+                recording = recordings[tool.ordinal]
                 framesToControl = 0
             }
             if (framesToControl == 0) {
@@ -241,6 +242,7 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
 
             this.volume += (volumeTarget - this.volume) * volumeStep
             speed += (speedTarget - speed) * toneStep
+            direction += (headingTarget - direction) * toneStep
             val levelTarget = if (timbre === wanted) loudness * timbre.level else 0f
             val step = if (levelTarget > levelStage) attack else release
             levelStage += (levelTarget - levelStage) * step
@@ -251,7 +253,7 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
             }
 
             var sample = 0f
-            if (level > 0f) sample = rubbing() * level
+            if (level > 0f) sample = rubbing() * level * (1f + timbre.directionSwing * direction)
             if (tapRiseLeft > 0 || tapLevel > 0f) sample += landing()
 
             sample *= this.volume
@@ -268,22 +270,32 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
     }
 
     private fun control() {
-        val brightness = penSoundBrightness(speed)
+        brightness = penSoundBrightness(speed)
+        val lean = 1f + 0.5f * timbre.directionSwing * direction
         body.tune(timbre.bodyHz * (1f + 0.3f * brightness), 0.7f)
         scratch.tune(
-            timbre.scratchLowHz + (timbre.scratchHighHz - timbre.scratchLowHz) * brightness,
+            (timbre.scratchLowHz + (timbre.scratchHighHz - timbre.scratchLowHz) * brightness) * lean,
             timbre.scratchQ
         )
+        if (timbre.airMix > 0f) {
+            air.tune(timbre.airHz, 0.7f)
+            // Slow strokes lose their top first.
+            airLevel = timbre.airMix * brightness
+        }
+        if (timbre.hushHz > 0f) hush.tune(timbre.hushHz)
         val grainsPerSecond = (timbre.grainsPerDp * speed).coerceIn(25f, 1_200f)
         grainChance = grainsPerSecond / rate
+        grainRise = smoothing(timbre.grainRiseSeconds)
         grainDecay = 1f - smoothing(timbre.grainSeconds)
         // Keeps the average at one whatever the rate; the cap stops a rare grain from popping.
         grainSize = (1f / (grainsPerSecond * timbre.grainSeconds)).coerceAtMost(5f)
-        // A hand never presses evenly: wander by up to a fifth, a few times a second.
-        if (abs(chance.next()) < driftChance) driftTarget = 1f + 0.2f * chance.next()
+        // A hand never presses evenly: the contact wanders a few times a second.
+        val driftChance = timbre.contactChangesPerSecond * CONTROL_FRAMES / rate
+        if (abs(chance.next()) < driftChance) driftTarget = 1f + timbre.contactDepth * chance.next()
     }
 
     private fun rubbing(): Float {
+        recording?.let { return it.next(brightness) }
         val hit = (chance.next() + 1f) * 0.5f
         grainImpulse *= grainDecay
         // `hit / grainChance` is itself uniform in 0..1 once a grain is struck.
@@ -291,10 +303,12 @@ class PenSoundSynth(sampleRate: Int, seed: Int = 0x5EED) {
         grain += (grainImpulse - grain) * grainRise
         drift += (driftTarget - drift) * driftStep
 
-        val rub = body.next(friction.next()) * timbre.bodyMix + scratch.next(friction.next()) * (1f - timbre.bodyMix)
+        var rub = body.next(friction.next()) * timbre.bodyMix + scratch.next(friction.next()) * (1f - timbre.bodyMix)
+        if (timbre.airMix > 0f) rub += air.next(breath.next()) * airLevel
         // Piled-up grains bend over instead of cracking.
         val texture = 1.6f * grain / (1f + 0.6f * grain)
-        return rub * (1f - timbre.grainDepth + timbre.grainDepth * texture) * drift
+        val sound = rub * (1f - timbre.grainDepth + timbre.grainDepth * texture) * drift
+        return if (timbre.hushHz > 0f) hush.next(sound) else sound
     }
 
     private fun landing(): Float {

@@ -80,6 +80,11 @@ class PenStrokeTracker(density: Float) {
     @Volatile
     private var speedDp = 0f
 
+    /** Smoothed direction of travel: -1 is up and left, 1 is down and right. Safe from any thread. */
+    @Volatile
+    var heading = 0f
+        private set
+
     @Volatile
     private var lastMotionNanos = 0L
 
@@ -90,6 +95,7 @@ class PenStrokeTracker(density: Float) {
     private var lastX = 0f
     private var lastY = 0f
     private var pendingDistance = 0f
+    private var pendingAdvance = 0f
     private var measuredFromMillis = 0L
 
     /**
@@ -106,8 +112,10 @@ class PenStrokeTracker(density: Float) {
         this.tool = tool
         if (!continues) {
             speedDp = 0f
+            heading = 0f
             hasSample = false
             pendingDistance = 0f
+            pendingAdvance = 0f
             lastMotionNanos = nowNanos
             @Suppress("NonAtomicVolatileUpdate") // Only the UI thread writes it.
             tapCount++
@@ -121,17 +129,21 @@ class PenStrokeTracker(density: Float) {
         if (!hasSample || eventTimeMillis < measuredFromMillis) {
             hasSample = true
             pendingDistance = 0f
+            pendingAdvance = 0f
             measuredFromMillis = eventTimeMillis
         } else {
             val dx = xPx - lastX
             val dy = yPx - lastY
             pendingDistance += sqrt(dx * dx + dy * dy) / pxPerDp
+            pendingAdvance += (0.8f * dx + 0.6f * dy) / pxPerDp
             val elapsed = eventTimeMillis - measuredFromMillis
             if (elapsed >= MIN_SPEED_INTERVAL_MS) {
                 val measured = pendingDistance * 1000f / elapsed
                 val weight = elapsed / (elapsed + SPEED_SMOOTHING_MS)
                 speedDp += (measured - speedDp) * weight
+                if (pendingDistance > 0f) heading += (pendingAdvance / pendingDistance - heading) * weight
                 pendingDistance = 0f
+                pendingAdvance = 0f
                 measuredFromMillis = eventTimeMillis
             }
         }
