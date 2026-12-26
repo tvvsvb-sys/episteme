@@ -73,6 +73,13 @@ internal fun MutableMap<String, JsonElement>.putPdfInkStylusFields(point: PdfPag
     }
 }
 
+/** The point as it comes back from a saved file, so that computed ink looks the same after a reload. */
+fun PdfPagePoint.withPdfInkSavedPrecision(): PdfPagePoint = copy(
+    x = x.roundedTo(100_000.0).toFloat(),
+    y = y.roundedTo(100_000.0).toFloat(),
+    pressure = if (hasPressure) pressure.roundedTo(1000.0).toFloat() else pressure,
+)
+
 private fun Float.roundedTo(steps: Double): Double = round(toDouble() * steps) / steps
 
 internal fun sharedPdfInkStoredPressure(value: Float?): Float =
