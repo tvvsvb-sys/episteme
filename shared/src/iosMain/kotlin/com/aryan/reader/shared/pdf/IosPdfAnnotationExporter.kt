@@ -336,11 +336,7 @@ private fun addIosPdfInkAnnotation(
             // Preview.app draws the annotation border rectangle when /AP is missing
             // and does not rebuild the path from /InkList. SetBorder clears any
             // existing appearance, so install the stroke stream after the border.
-            val appearance = sharedPdfInkAppearanceContent(
-                pagePoints = pagePoints,
-                strokeWidthPdfUnits = strokeWidth,
-                colorArgb = inkColorArgb,
-            )
+            val appearance = ink.pdfInkAppearance(pageWidth, pageHeight, rotationDegrees)
             if (appearance.isNotEmpty()) {
                 setIosPdfAnnotationAppearance(annotation, appearance)
             }

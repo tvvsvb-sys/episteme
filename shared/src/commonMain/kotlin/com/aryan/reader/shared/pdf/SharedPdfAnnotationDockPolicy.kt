@@ -57,6 +57,10 @@ val SharedPdfAnnotationPenTools: Set<PdfInkTool> = setOf(
     PdfInkTool.PEN,
     PdfInkTool.FOUNTAIN_PEN,
     PdfInkTool.PENCIL,
+    PdfInkTool.GEL_PEN,
+    PdfInkTool.CALLIGRAPHY_PEN,
+    PdfInkTool.BRUSH,
+    PdfInkTool.MARKER,
 )
 
 val SharedPdfAnnotationHighlighterTools: Set<PdfInkTool> = setOf(

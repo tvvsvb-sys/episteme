@@ -5,6 +5,10 @@ import kotlin.math.atan2
 
 import androidx.compose.ui.graphics.Color
 import com.aryan.reader.shared.HighlightStyle
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KeepGeneratedSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -39,15 +43,42 @@ enum class PdfInkTool {
      * multi-select. Never stored on an annotation and never drawn — it only
      * gates the selection gesture layer + overlay.
      */
-    SELECT
+    SELECT,
+
+    // Pens added after the first release. Never write these names into a saved
+    // `tool` / `inkType` field: see [persistedPdfInkTool].
+    GEL_PEN,
+    CALLIGRAPHY_PEN,
+    BRUSH,
+    MARKER,
 }
 
+/**
+ * One ink sample in page-normalized coordinates.
+ *
+ * [pressure] is 0..1 after the user's sensitivity curve, or [PDF_INK_UNKNOWN]
+ * for a finger, a mouse and every stroke saved before pressure existed. Those
+ * keep the geometry they have always had. [tilt] is the angle from upright and
+ * [orientation] the lean direction, both in radians.
+ *
+ * Unknown values are left out of the JSON, so old strokes keep their old bytes
+ * and older app versions, which ignore unknown keys, still read new ones.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class PdfPagePoint(
     val x: Float,
     val y: Float,
-    val timestamp: Long = 0L
-)
+    val timestamp: Long = 0L,
+    @SerialName(PDF_INK_KEY_PRESSURE) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val pressure: Float = PDF_INK_UNKNOWN,
+    @SerialName(PDF_INK_KEY_TILT) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val tilt: Float = PDF_INK_UNKNOWN,
+    @SerialName(PDF_INK_KEY_ORIENTATION) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val orientation: Float = PDF_INK_UNKNOWN_ORIENTATION,
+) {
+    val hasPressure: Boolean get() = pressure >= 0f
+}
 
 @Serializable
 data class PdfPageBounds(
@@ -116,7 +147,9 @@ fun List<SharedPdfAnnotationComment>.withoutPdfCommentThread(commentId: String):
     return filterNot { it.id in idsToRemove }
 }
 
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = SharedPdfAnnotationStorageSerializer::class)
 data class SharedPdfAnnotation(
     val id: String,
     val pageIndex: Int,
@@ -156,6 +189,13 @@ data class SharedPdfAnnotation(
      * to false so old payloads stay byte-compatible; old readers ignore it.
      */
     val isLocked: Boolean = false,
+    /**
+     * Storage only: the real pen when [tool] had to be saved as an older one.
+     * [SharedPdfAnnotationStorageSerializer] fills it on write and folds it back
+     * into [tool] on read, so it is always null in memory.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val penStyle: String? = null,
 )
 
 fun sharedPdfHighlightAnnotation(
@@ -373,6 +413,10 @@ object SharedPdfInkToolMapping {
         "PENCIL" -> PdfInkTool.PENCIL
         "TEXT" -> PdfInkTool.TEXT
         "SELECT" -> PdfInkTool.SELECT
+        "GEL_PEN" -> PdfInkTool.GEL_PEN
+        "CALLIGRAPHY_PEN" -> PdfInkTool.CALLIGRAPHY_PEN
+        "BRUSH" -> PdfInkTool.BRUSH
+        "MARKER" -> PdfInkTool.MARKER
         else -> PdfInkTool.PEN
     }
 
@@ -385,6 +429,10 @@ object SharedPdfInkToolMapping {
         PdfInkTool.TEXT -> "TEXT"
         PdfInkTool.ERASER -> "ERASER"
         PdfInkTool.SELECT -> "SELECT"
+        PdfInkTool.GEL_PEN -> "GEL_PEN"
+        PdfInkTool.CALLIGRAPHY_PEN -> "CALLIGRAPHY_PEN"
+        PdfInkTool.BRUSH -> "BRUSH"
+        PdfInkTool.MARKER -> "MARKER"
         PdfInkTool.PEN,
         PdfInkTool.NONE -> "PEN"
     }
@@ -407,6 +455,10 @@ object SharedPdfAnnotationDefaults {
             PdfInkTool.PEN -> PdfToolConfig(0xFFFF0000.toInt(), 0.008f)
             PdfInkTool.FOUNTAIN_PEN -> PdfToolConfig(0xFF0000FF.toInt(), 0.008f)
             PdfInkTool.PENCIL -> PdfToolConfig(0xFF444444.toInt(), 0.008f)
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.CALLIGRAPHY_PEN,
+            PdfInkTool.BRUSH,
+            PdfInkTool.MARKER -> PdfToolConfig(0xFF000000.toInt(), 0.008f)
             PdfInkTool.HIGHLIGHTER -> PdfToolConfig(highlighterPalette[0], 0.035f)
             PdfInkTool.HIGHLIGHTER_ROUND -> PdfToolConfig(highlighterPalette[1], 0.035f)
             PdfInkTool.ERASER -> PdfToolConfig(0x00000000, 0.03f)

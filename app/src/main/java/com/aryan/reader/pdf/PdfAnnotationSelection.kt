@@ -70,9 +70,11 @@ data class PdfInkSelection(
     val isEmpty: Boolean get() = pageIndex == null || selectedIds.isEmpty()
 }
 
-internal fun PdfPoint.toShared(): PdfPagePoint = PdfPagePoint(x, y, timestamp)
+internal fun PdfPoint.toShared(): PdfPagePoint =
+    PdfPagePoint(x, y, timestamp, pressure, tilt, orientation)
 
-internal fun PdfPagePoint.toAndroid(): PdfPoint = PdfPoint(x, y, timestamp)
+internal fun PdfPagePoint.toAndroid(): PdfPoint =
+    PdfPoint(x, y, timestamp, pressure, tilt, orientation)
 
 /** Normalized bounds of an ink annotation, or null when it has no points. */
 fun pdfSelectionBoundsOf(annotation: PdfAnnotation): Rect? {

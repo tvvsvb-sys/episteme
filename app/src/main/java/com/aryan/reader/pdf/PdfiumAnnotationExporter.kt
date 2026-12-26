@@ -40,18 +40,16 @@ import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.pdf.PdfAnnotationKind
 import com.aryan.reader.shared.pdf.PdfInkTool
 import com.aryan.reader.shared.pdf.PdfPageBounds
-import com.aryan.reader.shared.pdf.PdfPagePoint
 import com.aryan.reader.shared.pdf.SharedPdfAnnotation
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationExportMapper
 import com.aryan.reader.shared.pdf.SharedPdfRichTextAlign
 import com.aryan.reader.shared.pdf.sharedPdfTextBoxParagraphAlignments
+import com.aryan.reader.shared.pdf.pdfInkAppearance
 import com.aryan.reader.shared.pdf.pdfInkAppearancePoints
-import com.aryan.reader.shared.pdf.sharedPdfDisplayPointToMediabox
+import com.aryan.reader.shared.pdf.persistedPdfInkTool
 import com.aryan.reader.shared.pdf.sharedPdfHighlightExportColorArgb
-import com.aryan.reader.shared.pdf.sharedPdfInkAppearanceContent
 import com.aryan.reader.shared.pdf.sharedPdfInkAnnotationDictColorArgb
 import com.aryan.reader.shared.pdf.sharedPdfInkExportColorArgb
-import com.aryan.reader.shared.pdf.sharedPdfInkStrokeWidthPdfUnits
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -312,14 +310,10 @@ internal object PdfiumAnnotationExporter {
             // The native bridge maps /InkList through the rotation-aware
             // display→page-space transform; the appearance must use that same transform,
             // not a rotation-blind x*W,(1-y)*H, or rotated pages export offset strokes.
-            inkAppearances[index] = sharedPdfInkAppearanceContent(
-                pagePoints = points.toMediaboxPagePoints(
-                    displayWidth = pageWidth,
-                    displayHeight = pageHeight,
-                    rotationDegrees = pageSize.rotationDegrees,
-                ),
-                strokeWidthPdfUnits = sharedPdfInkStrokeWidthPdfUnits(annotation.strokeWidth, pageWidth),
-                colorArgb = inkColorArgb,
+            inkAppearances[index] = annotation.pdfInkAppearance(
+                displayWidth = pageWidth,
+                displayHeight = pageHeight,
+                rotationDegrees = pageSize.rotationDegrees,
             )
             points.forEach { point ->
                 inkPoints[inkPointCursor++] = point.x
@@ -474,9 +468,9 @@ internal object PdfiumAnnotationExporter {
                     id = annotation.id,
                     pageIndex = pageIndex,
                     kind = PdfAnnotationKind.INK,
-                    tool = annotation.inkType.toSharedPdfInkTool(),
+                    tool = annotation.inkType.toExportPdfInkTool(),
                     points = annotation.points.map { point ->
-                        PdfPagePoint(point.x, point.y, point.timestamp)
+                        point.toShared()
                     },
                     note = annotation.note,
                     colorArgb = annotation.color.toArgb(),
@@ -505,18 +499,9 @@ internal object PdfiumAnnotationExporter {
         }
     }
 
-    private fun InkType.toSharedPdfInkTool(): PdfInkTool {
-        return when (this) {
-            InkType.PEN -> PdfInkTool.PEN
-            InkType.HIGHLIGHTER -> PdfInkTool.HIGHLIGHTER
-            InkType.HIGHLIGHTER_ROUND -> PdfInkTool.HIGHLIGHTER_ROUND
-            InkType.ERASER -> PdfInkTool.ERASER
-            InkType.FOUNTAIN_PEN -> PdfInkTool.FOUNTAIN_PEN
-            InkType.PENCIL -> PdfInkTool.PENCIL
-            InkType.TEXT -> PdfInkTool.TEXT
-            InkType.SELECT -> PdfInkTool.PEN
-        }
-    }
+    /** SELECT is a mode, never stored on ink; it falls back to the plain pen. */
+    private fun InkType.toExportPdfInkTool(): PdfInkTool =
+        if (this == InkType.SELECT) PdfInkTool.PEN else toSharedPdfInkTool()
 
     private fun PdfInkTool.toAndroidInkTypeOrdinal(): Int {
         return when (this) {
@@ -526,6 +511,10 @@ internal object PdfiumAnnotationExporter {
             PdfInkTool.PENCIL -> InkType.PENCIL.ordinal
             PdfInkTool.TEXT -> InkType.TEXT.ordinal
             PdfInkTool.ERASER -> InkType.ERASER.ordinal
+            PdfInkTool.CALLIGRAPHY_PEN,
+            PdfInkTool.BRUSH,
+            PdfInkTool.GEL_PEN,
+            PdfInkTool.MARKER -> persistedPdfInkTool().toAndroidInkTypeOrdinal()
             PdfInkTool.NONE,
             PdfInkTool.PEN,
             // SELECT is a mode, never stored on an annotation; same fallback
@@ -951,20 +940,6 @@ internal object PdfiumAnnotationExporter {
                 }
             }
         }
-    }
-
-    private fun List<PdfPagePoint>.toMediaboxPagePoints(
-        displayWidth: Float,
-        displayHeight: Float,
-        rotationDegrees: Int,
-    ): List<PdfPagePoint> = mapNotNull { point ->
-        sharedPdfDisplayPointToMediabox(
-            xNorm = point.x,
-            yNorm = point.y,
-            displayWidth = displayWidth,
-            displayHeight = displayHeight,
-            rotationDegrees = rotationDegrees,
-        )?.let { (x, y) -> PdfPagePoint(x, y) }
     }
 
     private fun pageSizeFor(pageSizes: List<PdfiumPageSize>, pageIndex: Int): PdfiumPageSize =

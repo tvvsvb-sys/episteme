@@ -28,10 +28,13 @@ import com.aryan.reader.pdf.InkType
 import com.aryan.reader.pdf.PdfHighlightColor
 import com.aryan.reader.pdf.PdfPoint
 import com.aryan.reader.pdf.PdfUserHighlight
+import com.aryan.reader.pdf.toAndroid
+import com.aryan.reader.pdf.toShared
+import com.aryan.reader.pdf.toSharedPdfInkTool
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationComment
 import com.aryan.reader.shared.pdf.PdfPageBounds
-import com.aryan.reader.shared.pdf.PdfPagePoint
+import com.aryan.reader.shared.pdf.SharedPdfInkToolMapping
 import com.aryan.reader.shared.pdf.SharedPdfLegacyHighlight
 import com.aryan.reader.shared.pdf.SharedPdfLegacyHighlightCodec
 import com.aryan.reader.shared.pdf.SharedPdfLegacyInkAnnotation
@@ -42,6 +45,9 @@ import com.aryan.reader.shared.pdf.SharedPdfLegacyTextBox
 import com.aryan.reader.shared.pdf.SharedPdfLegacyTextBoxCodec
 import com.aryan.reader.shared.pdf.SharedPdfRichParagraph
 import com.aryan.reader.shared.pdf.trimmedRichParagraphs
+import com.aryan.reader.shared.pdf.pdfInkPenStyleNameOrNull
+import com.aryan.reader.shared.pdf.persistedPdfInkTool
+import com.aryan.reader.shared.pdf.restoredPdfInkTool
 import timber.log.Timber
 import java.io.InputStream
 import java.util.UUID
@@ -96,10 +102,11 @@ object AnnotationSerializer {
                 id = annotation.id,
                 pageIndex = annotation.pageIndex,
                 annotationTypeName = annotation.type.name,
-                inkTypeName = annotation.inkType.name,
+                inkTypeName = annotation.inkType.toSharedPdfInkTool().persistedPdfInkTool().name,
+                penStyleName = annotation.inkType.toSharedPdfInkTool().pdfInkPenStyleNameOrNull(),
                 colorArgb = annotation.color.toArgb(),
                 strokeWidth = annotation.strokeWidth,
-                points = annotation.points.map { PdfPagePoint(it.x, it.y, it.timestamp) },
+                points = annotation.points.map { it.toShared() },
                 note = annotation.note,
             )
         }
@@ -124,9 +131,16 @@ object AnnotationSerializer {
             val androidAnnotation = PdfAnnotation(
                 type = runCatching { AnnotationType.valueOf(annotation.annotationTypeName) }
                     .getOrDefault(AnnotationType.INK),
-                inkType = runCatching { InkType.valueOf(annotation.inkTypeName) }.getOrDefault(InkType.PEN),
+                inkType = InkType.valueOf(
+                    SharedPdfInkToolMapping.toAndroidInkTypeName(
+                        restoredPdfInkTool(
+                            SharedPdfInkToolMapping.toSharedPdfInkTool(annotation.inkTypeName),
+                            annotation.penStyleName,
+                        )
+                    )
+                ),
                 pageIndex = annotation.pageIndex,
-                points = annotation.points.map { PdfPoint(it.x, it.y, it.timestamp) },
+                points = annotation.points.map { it.toAndroid() },
                 color = Color(annotation.colorArgb),
                 strokeWidth = annotation.strokeWidth,
                 id = annotation.id,

@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.toArgb
 import com.aryan.reader.pdf.InkType
 import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfPenPresets
+import com.aryan.reader.pdf.toSharedPdfInkTool
+import com.aryan.reader.shared.pdf.SharedPdfAnnotationPenTools
+import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,8 +85,13 @@ data class AnnotationToolSettings(
     ),
     val textStyle: TextStyleConfig = TextStyleConfig(),
     val isHighlighterSnapEnabled: Boolean = false,
-    val penPresets: List<SharedPdfPenPreset> = SharedPdfPenPresets.defaults
+    val penPresets: List<SharedPdfPenPreset> = SharedPdfPenPresets.defaults,
+    /** [SharedPdfPressureSensitivity] name; unknown or missing means normal. */
+    val pressureSensitivityName: String = SharedPdfPressureSensitivity.NORMAL.name
 ) {
+    fun getPressureSensitivity(): SharedPdfPressureSensitivity =
+        SharedPdfPressureSensitivity.fromName(pressureSensitivityName)
+
     /** Favourites this version can draw with. Pens from a newer version stay stored but hidden. */
     fun getAvailablePenPresets(): List<SharedPdfPenPreset> = penPresets.filter { it.inkType() != null }
 
@@ -104,9 +112,11 @@ data class AnnotationToolSettings(
     fun withSelectedTool(tool: InkType): AnnotationToolSettings = when (tool) {
         InkType.HIGHLIGHTER, InkType.HIGHLIGHTER_ROUND ->
             copy(selectedToolName = tool.name, lastActiveHighlighterType = tool.name)
-        InkType.PEN, InkType.FOUNTAIN_PEN, InkType.PENCIL ->
+        else -> if (tool.toSharedPdfInkTool() in SharedPdfAnnotationPenTools) {
             copy(selectedToolName = tool.name, lastActivePenType = tool.name)
-        else -> copy(selectedToolName = tool.name)
+        } else {
+            copy(selectedToolName = tool.name)
+        }
     }
 
     fun getActiveTool(): InkType = try {
@@ -173,6 +183,10 @@ class AnnotationSettingsRepository(context: Context) {
                 InkType.PEN -> ToolConfig(android.graphics.Color.RED, 0.008f)
                 InkType.FOUNTAIN_PEN -> ToolConfig(android.graphics.Color.BLUE, 0.008f)
                 InkType.PENCIL -> ToolConfig(android.graphics.Color.DKGRAY, 0.008f)
+                InkType.GEL_PEN,
+                InkType.CALLIGRAPHY_PEN,
+                InkType.BRUSH,
+                InkType.MARKER -> ToolConfig(android.graphics.Color.BLACK, 0.008f)
                 InkType.HIGHLIGHTER -> ToolConfig("#8CFF9800".toColorInt(), 0.035f)
                 InkType.HIGHLIGHTER_ROUND -> ToolConfig("#8CFFEB3B".toColorInt(), 0.035f)
                 InkType.ERASER -> ToolConfig(android.graphics.Color.WHITE, 0.03f)
@@ -260,6 +274,10 @@ class AnnotationSettingsRepository(context: Context) {
 
     fun updateHighlighterSnap(enabled: Boolean) {
         saveSettings { current -> current.copy(isHighlighterSnapEnabled = enabled) }
+    }
+
+    fun updatePressureSensitivity(sensitivity: SharedPdfPressureSensitivity) {
+        saveSettings { current -> current.copy(pressureSensitivityName = sensitivity.name) }
     }
 
     fun updateTextStyle(style: TextStyleConfig) {

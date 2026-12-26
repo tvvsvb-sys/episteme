@@ -79,6 +79,8 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.scale
 import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import com.aryan.reader.shared.ui.SharedPagePatternLayer
+import com.aryan.reader.shared.pdf.SharedPdfLivePenStroke
+import com.aryan.reader.shared.pdf.sharedPdfPenColor
 import com.aryan.reader.shared.pdf.PdfHighlightRect
 import com.aryan.reader.shared.pdf.pdfHighlightLinePath
 import com.aryan.reader.shared.pdf.pdfHighlightLines
@@ -891,13 +893,11 @@ internal fun PdfAnnotationLayer(
 ) {
     val staticAnnotations = annotationsProvider()
 
+    val renderCache = remember { PdfAnnotationRenderCache() }
+    val livePenStroke = remember { SharedPdfLivePenStroke(PdfPointReader) }
     val staticRenderData = remember(staticAnnotations, actualBitmapWidthPx, actualBitmapHeightPx) {
         val startTime = System.nanoTime()
-        val data = staticAnnotations.mapNotNull { annot ->
-            PdfAnnotationRenderHelper.createRenderData(
-                annot, actualBitmapWidthPx, actualBitmapHeightPx
-            )
-        }
+        val data = renderCache.renderDataFor(staticAnnotations, actualBitmapWidthPx, actualBitmapHeightPx)
         val duration = (System.nanoTime() - startTime) / 1_000_000f
         Timber.tag("PdfPerf").d("ANNOT_LAYER: Processed ${staticAnnotations.size} static annots in ${duration}ms")
         data
@@ -960,7 +960,26 @@ internal fun PdfAnnotationLayer(
             // frame instead of one per sample — which is the difference between
             // a smooth live stroke and an O(n^2) path rebuild per point.
             val activeAnnotation = drawingState?.currentAnnotation
-            if (activeAnnotation != null && activeAnnotation.pageIndex == pageIndex) {
+            val activeTool = activeAnnotation?.inkType?.toSharedPdfInkTool()
+            if (activeAnnotation == null || activeTool == null || activeAnnotation.pageIndex != pageIndex) {
+                livePenStroke.reset()
+            } else if (livePenStroke.sync(
+                    tool = activeTool,
+                    points = activeAnnotation.points,
+                    strokeWidth = activeAnnotation.strokeWidth,
+                    pageWidthPx = actualBitmapWidthPx.toFloat(),
+                    pageHeightPx = actualBitmapHeightPx.toFloat(),
+                )
+            ) {
+                val color = sharedPdfPenColor(activeTool, activeAnnotation.color)
+                if (color.alpha >= 1f) {
+                    val finished = livePenStroke.finishedPaths
+                    for (i in finished.indices) drawPath(finished[i], color)
+                    drawPath(livePenStroke.livePath, color)
+                } else {
+                    drawPath(livePenStroke.singlePath(), color)
+                }
+            } else {
                 val activeRenderData = PdfAnnotationRenderHelper.createRenderData(
                     activeAnnotation, actualBitmapWidthPx, actualBitmapHeightPx
                 )
