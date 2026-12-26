@@ -555,7 +555,9 @@ class SettingsHubModelsTest {
                 includeFpsOverlayToggle = true,
                 includeAgentAccessToggle = true,
                 includeDebugMarketingThemeToggle = true,
-                supportProjectAvailable = true
+                supportProjectAvailable = true,
+                includeListen = true,
+                includeCatalogs = true
             )
         }.visibleNestedActions()
 

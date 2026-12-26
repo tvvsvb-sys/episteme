@@ -1,6 +1,5 @@
 package com.aryan.reader
 
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,16 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,14 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.data.RecentFileItem
 import com.aryan.reader.library.BookActions
@@ -51,10 +42,7 @@ import com.aryan.reader.library.LibraryLayout
 import com.aryan.reader.library.ShelfGrid
 import com.aryan.reader.shared.CloudFolderSyncSelection
 import com.aryan.reader.shared.SortOrder
-import com.aryan.reader.shared.search.SharedGlobalSearchBookResult
-import com.aryan.reader.shared.search.SharedGlobalSearchHit
 import com.aryan.reader.shared.ui.AppIcon
-import kotlin.math.roundToInt
 
 /**
  * Section-level composables for Library Beta.
@@ -323,8 +311,8 @@ private fun SectionBook(
     useFileName: Boolean,
     inShelf: Boolean,
     asRow: Boolean,
-    opening: BookOpening,
-    actions: BookActions,
+    opening: BookOpening?,
+    actions: BookActions?,
     onClick: (RecentFileItem) -> Unit,
     onLongClick: (RecentFileItem) -> Unit,
 ) {
@@ -336,9 +324,10 @@ private fun SectionBook(
         modifier = Modifier.fillMaxWidth(),
         asRow = asRow,
         opening = opening,
-    ) { expanded, onDismiss ->
-        BookActionsPopover(item, pinned, inShelf, useFileName, actions, expanded, onDismiss)
-    }
+        actions = actions?.let {
+            { expanded, onDismiss -> BookActionsPopover(item, pinned, inShelf, useFileName, it, expanded, onDismiss) }
+        },
+    )
 }
 
 /**
@@ -365,10 +354,10 @@ internal fun UnifiedTagsSection(
     onSortOrderChange: (SortOrder) -> Unit,
     onBookClick: (RecentFileItem) -> Unit,
     onBookLongClick: (RecentFileItem) -> Unit,
-    choosing: Boolean,
-    pinnedBookIds: Set<String>,
-    opening: BookOpening,
-    bookActions: BookActions,
+    choosing: Boolean = false,
+    pinnedBookIds: Set<String> = emptySet(),
+    opening: BookOpening? = null,
+    bookActions: BookActions? = null,
 ) {
     val selectedTag = selectedTagId?.let { id -> tags.find { it.id == id } }
     if (selectedTag == null) {

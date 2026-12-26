@@ -192,11 +192,11 @@ class SharedSettingsHubSemanticsTest {
 
     @Test
     fun epubPageExplainsThatReaderChangesStayPerBook() {
-        setHub(SharedSettingsDestination.EPUB_TEXT)
+        setHub(SharedSettingsDestination.EPUB_FORMAT)
 
         composeTestRule
             .onNodeWithText(
-                "Font, theme, and layout changes made inside the reader apply to that book only."
+                "Defaults apply to new books. Changes made inside the reader still win for that book."
             )
             .assertExists()
     }
@@ -219,7 +219,7 @@ class SharedSettingsHubSemanticsTest {
 
         composeTestRule.onAllNodesWithText("PDF & Comics").assertCountEquals(0)
         composeTestRule
-            .onNodeWithText("Default text layout, EPUB appearance, and reader tools")
+            .onNodeWithText("Text and layout")
             .assertExists()
     }
 
