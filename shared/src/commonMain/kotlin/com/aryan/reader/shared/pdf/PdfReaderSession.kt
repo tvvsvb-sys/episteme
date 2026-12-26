@@ -45,7 +45,11 @@ data class SharedPdfBlankPageInsertion(
     val heightPx: Float = 842f,
     val id: String = "",
     val wasManuallyAdded: Boolean = true,
-)
+    /** [SharedPagePatternSpec] storage id; null is a plain page, as in payloads that predate patterns. */
+    val patternId: String? = null,
+) {
+    val pattern: SharedPagePatternSpec get() = SharedPagePatternSpec.fromStorageId(patternId)
+}
 
 sealed interface SharedPdfVirtualPage {
     data class PdfPage(val pdfIndex: Int) : SharedPdfVirtualPage
@@ -629,7 +633,12 @@ sealed interface SharedPdfReaderAction {
         val widthPx: Float,
         val heightPx: Float,
         val id: String = "",
-        val wasManuallyAdded: Boolean = true
+        val wasManuallyAdded: Boolean = true,
+        val pattern: SharedPagePatternSpec = SharedPagePatternSpec()
+    ) : SharedPdfReaderAction
+    data class BlankPagePatternChanged(
+        val displayIndex: Int,
+        val pattern: SharedPagePatternSpec
     ) : SharedPdfReaderAction
     data class DeleteBlankPageAt(val displayIndex: Int) : SharedPdfReaderAction
     data class AnnotationsLoaded(val annotations: List<SharedPdfAnnotation>) : SharedPdfReaderAction
@@ -826,7 +835,8 @@ fun SharedPdfReaderState.reduce(
                 widthPx = action.widthPx.coerceAtLeast(1f),
                 heightPx = action.heightPx.coerceAtLeast(1f),
                 id = action.id.ifBlank { "blank_${targetPdfIndex}_${kotlin.random.Random.nextLong()}" },
-                wasManuallyAdded = action.wasManuallyAdded
+                wasManuallyAdded = action.wasManuallyAdded,
+                patternId = action.pattern.toStorageId()
             )
             val nextInsertions = blankPageInsertions + insertion
             val nextLayout = buildSharedPdfVirtualPageLayout(pageCount, nextInsertions)
@@ -835,6 +845,15 @@ fun SharedPdfReaderState.reduce(
             }
             if (insertedAt < 0) return this
             copy(blankPageInsertions = nextInsertions, pageIndex = insertedAt).coerced(zoomSpec)
+        }
+        is SharedPdfReaderAction.BlankPagePatternChanged -> {
+            val page = virtualPageLayout.getOrNull(action.displayIndex) as? SharedPdfVirtualPage.BlankPage
+                ?: return this
+            copy(
+                blankPageInsertions = blankPageInsertions.map {
+                    if (it.id == page.insertion.id) it.copy(patternId = action.pattern.toStorageId()) else it
+                }
+            )
         }
         is SharedPdfReaderAction.DeleteBlankPageAt -> {
             val layout = virtualPageLayout

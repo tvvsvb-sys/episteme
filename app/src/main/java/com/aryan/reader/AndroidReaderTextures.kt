@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.aryan.reader.shared.BuiltInReaderThemes
 import com.aryan.reader.shared.ReaderTextureFilePrefix
 import com.aryan.reader.shared.normalizeReaderTextureExtension
+import com.aryan.reader.shared.readerPaperGrainMatrix
+import com.aryan.reader.shared.readerTextureAssetPath
+import com.aryan.reader.shared.readerTextureForId
 import com.aryan.reader.shared.readerTextureDisplayName as sharedReaderTextureDisplayName
 import com.aryan.reader.shared.readerTextureMimeTypeForExtension
+import com.aryan.reader.shared.ui.withReaderPaperGrain
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -126,11 +131,12 @@ fun loadReaderTextureBitmap(context: Context, textureId: String?): ImageBitmap? 
                 maxDimension = MAX_READER_TEXTURE_DIMENSION_PX
             )
         } else {
-            val texture = ReaderTexture.entries.find { it.id == textureId } ?: return null
+            val texture = readerTextureForId(textureId) ?: return null
+            val assetPath = readerTextureAssetPath(textureId) ?: return null
             val resourceId = texture.androidTextureResourceId()
             when {
                 resourceId != null -> BitmapFactory.decodeResource(context.resources, resourceId)
-                else -> context.assets.open(texture.assetPath).use(BitmapFactory::decodeStream)
+                else -> context.assets.open(assetPath).use(BitmapFactory::decodeStream)
             }
         }
         val safeBitmap = bitmap?.scaledToCanvasLimit(
@@ -140,7 +146,7 @@ fun loadReaderTextureBitmap(context: Context, textureId: String?): ImageBitmap? 
         if (bitmap != null && safeBitmap !== bitmap && !bitmap.isRecycled) {
             bitmap.recycle()
         }
-        safeBitmap?.asImageBitmap()
+        safeBitmap?.asImageBitmap()?.withReaderPaperGrain(textureId)
     } catch (e: Exception) {
         Timber.e(e, "Failed to load reader texture bitmap: $textureId")
         null
@@ -151,7 +157,14 @@ fun getReaderTextureDataUri(context: Context, textureId: String?): String? {
     if (textureId == null) return null
     return try {
         var mimeType = "image/png"
-        val bytes = if (textureId.startsWith(ReaderTextureFilePrefix)) {
+        val bytes = if (readerPaperGrainMatrix(textureId) != null) {
+            loadReaderTextureBitmap(context, textureId)?.asAndroidBitmap()?.let { bitmap ->
+                ByteArrayOutputStream().use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    out.toByteArray()
+                }
+            }
+        } else if (textureId.startsWith(ReaderTextureFilePrefix)) {
             val file = File(textureId.removePrefix(ReaderTextureFilePrefix))
             mimeType = "image/png"
             val decodedBitmap = decodeSampledBitmapFile(file.absolutePath, MAX_READER_TEXTURE_DIMENSION_PX)
@@ -172,7 +185,8 @@ fun getReaderTextureDataUri(context: Context, textureId: String?): String? {
                 bitmap.recycle()
             }
         } else {
-            val texture = ReaderTexture.entries.find { it.id == textureId } ?: return null
+            val texture = readerTextureForId(textureId) ?: return null
+            val assetPath = readerTextureAssetPath(textureId) ?: return null
             val resourceId = texture.androidTextureResourceId()
             when {
                 resourceId != null -> {
@@ -183,8 +197,8 @@ fun getReaderTextureDataUri(context: Context, textureId: String?): String? {
                     }
                 }
                 else -> {
-                    mimeType = readerTextureMimeTypeForExtension(texture.assetPath.substringAfterLast('.', "png"))
-                    context.assets.open(texture.assetPath).use { it.readBytes() }
+                    mimeType = readerTextureMimeTypeForExtension(assetPath.substringAfterLast('.', "png"))
+                    context.assets.open(assetPath).use { it.readBytes() }
                 }
             }
         } ?: return null

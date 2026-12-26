@@ -200,9 +200,17 @@ class ReaderAppearanceModelsTest {
                 "pdf_grey_wash_texture",
                 "pdf_fabric_texture",
                 "pdf_retro_texture"
-            ),
+            ) + ReaderPaperPreset.entries.map { "pdf_${it.id}_paper" },
             texturedThemeIds
         )
+    }
+
+    @Test
+    fun `texture and theme ids are unique and every theme texture resolves`() {
+        assertEquals(ReaderTexture.entries.size, ReaderTexture.entries.map { it.id }.toSet().size)
+        assertEquals(ReaderTexture.entries.size, ReaderTexture.entries.map { it.assetPath }.toSet().size)
+        assertEquals(BuiltInPdfReaderThemes.size, BuiltInPdfReaderThemes.map { it.id }.toSet().size)
+        assertTrue(BuiltInPdfReaderThemes.mapNotNull { it.textureId }.all { readerTextureForId(it) != null })
     }
 
     @Test

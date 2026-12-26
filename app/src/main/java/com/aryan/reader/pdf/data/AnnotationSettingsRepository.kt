@@ -24,6 +24,8 @@ import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.aryan.reader.pdf.InkType
+import com.aryan.reader.shared.pdf.SharedPdfPenPreset
+import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,8 +81,34 @@ data class AnnotationToolSettings(
         "#8CE1BEE7".toColorInt(), // Purple
     ),
     val textStyle: TextStyleConfig = TextStyleConfig(),
-    val isHighlighterSnapEnabled: Boolean = false
+    val isHighlighterSnapEnabled: Boolean = false,
+    val penPresets: List<SharedPdfPenPreset> = SharedPdfPenPresets.defaults
 ) {
+    /** Favourites this version can draw with. Pens from a newer version stay stored but hidden. */
+    fun getAvailablePenPresets(): List<SharedPdfPenPreset> = penPresets.filter { it.inkType() != null }
+
+    /** The favourite matching the active tool, colour and thickness, if any. */
+    fun getActivePenPreset(): SharedPdfPenPreset? {
+        val tool = getActiveTool()
+        return SharedPdfPenPresets.matching(penPresets, tool.name, getToolColor(tool).toArgb(), getToolThickness(tool))
+    }
+
+    /** Selects the preset's tool with its colour and thickness, or changes nothing if the pen is unknown. */
+    fun withPenPreset(preset: SharedPdfPenPreset): AnnotationToolSettings {
+        val tool = preset.inkType() ?: return this
+        return withSelectedTool(tool).copy(
+            toolConfigs = toolConfigs + (tool.name to ToolConfig(preset.colorArgb, preset.strokeWidth))
+        )
+    }
+
+    fun withSelectedTool(tool: InkType): AnnotationToolSettings = when (tool) {
+        InkType.HIGHLIGHTER, InkType.HIGHLIGHTER_ROUND ->
+            copy(selectedToolName = tool.name, lastActiveHighlighterType = tool.name)
+        InkType.PEN, InkType.FOUNTAIN_PEN, InkType.PENCIL ->
+            copy(selectedToolName = tool.name, lastActivePenType = tool.name)
+        else -> copy(selectedToolName = tool.name)
+    }
+
     fun getActiveTool(): InkType = try {
         InkType.valueOf(selectedToolName)
     } catch (_: Exception) {
@@ -112,6 +140,8 @@ data class AnnotationToolSettings(
         InkType.HIGHLIGHTER
     }
 }
+
+private fun SharedPdfPenPreset.inkType(): InkType? = InkType.entries.firstOrNull { it.name == toolId }
 
 class AnnotationSettingsRepository(context: Context) {
     private val appContext = context.applicationContext ?: context
@@ -159,7 +189,8 @@ class AnnotationSettingsRepository(context: Context) {
         val jsonString = prefs().getString(keySettings, null)
         return if (jsonString != null) {
             try {
-                json.decodeFromString(jsonString)
+                json.decodeFromString<AnnotationToolSettings>(jsonString)
+                    .let { it.copy(penPresets = SharedPdfPenPresets.sanitized(it.penPresets)) }
             } catch (e: Exception) {
                 Timber.e(e, "Failed to decode annotation settings")
                 AnnotationToolSettings()
@@ -181,17 +212,7 @@ class AnnotationSettingsRepository(context: Context) {
     }
 
     fun updateSelectedTool(tool: InkType) {
-        saveSettings { current ->
-            var updated = current.copy(selectedToolName = tool.name)
-
-            if (tool == InkType.PEN || tool == InkType.FOUNTAIN_PEN || tool == InkType.PENCIL) {
-                updated = updated.copy(lastActivePenType = tool.name)
-            } else if (tool == InkType.HIGHLIGHTER || tool == InkType.HIGHLIGHTER_ROUND) {
-                updated = updated.copy(lastActiveHighlighterType = tool.name) // ADD THIS
-            }
-
-            updated
-        }
+        saveSettings { current -> current.withSelectedTool(tool) }
     }
 
     fun updateToolColor(tool: InkType, color: Color) {
@@ -218,6 +239,23 @@ class AnnotationSettingsRepository(context: Context) {
 
     fun updateHighlighterPalette(colors: List<Color>) {
         saveSettings { current -> current.copy(highlighterPaletteArgb = colors.map { it.toArgb() }) }
+    }
+
+    fun applyPenPreset(preset: SharedPdfPenPreset) {
+        saveSettings { current -> current.withPenPreset(preset) }
+    }
+
+    /** Adds a favourite, or replaces the one with the same id. */
+    fun savePenPreset(preset: SharedPdfPenPreset) = updatePenPresets { SharedPdfPenPresets.save(it, preset) }
+
+    fun removePenPreset(id: String) = updatePenPresets { SharedPdfPenPresets.remove(it, id) }
+
+    fun movePenPreset(id: String, toIndex: Int) = updatePenPresets { SharedPdfPenPresets.move(it, id, toIndex) }
+
+    fun resetPenPresets() = updatePenPresets { SharedPdfPenPresets.defaults }
+
+    private fun updatePenPresets(transform: (List<SharedPdfPenPreset>) -> List<SharedPdfPenPreset>) {
+        saveSettings { current -> current.copy(penPresets = transform(current.penPresets)) }
     }
 
     fun updateHighlighterSnap(enabled: Boolean) {

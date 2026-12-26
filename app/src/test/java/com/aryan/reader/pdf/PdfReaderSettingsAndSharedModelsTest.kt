@@ -23,12 +23,14 @@ import com.aryan.reader.shared.pdf.SharedPdfAnnotationDefaults
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationSerializer
 import com.aryan.reader.shared.pdf.sanitizedSharedPdfTextAnnotation
 import com.aryan.reader.shared.pdf.SharedPdfHighlighterPalette
+import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 import com.aryan.reader.shared.ui.DebugMarketingTheme
 import com.aryan.reader.shared.ui.DebugMarketingThemeState
 import com.aryan.reader.shared.ui.sharedPdfInkPreviewBounds
 import com.aryan.reader.shared.ui.sharedPdfPreviewFitsCanvas
 import com.aryan.reader.shared.ui.sharedPdfSelectionRingRadius
 import java.io.File
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +69,36 @@ class PdfReaderSettingsAndSharedModelsTest {
         assertEquals(Color.Yellow.toArgb(), settings.getHighlighterPalette().single().toArgb())
         assertTrue(settings.isHighlighterSnapEnabled)
         assertEquals(22f, settings.textStyle.fontSize, 0.0001f)
+    }
+
+    @Test
+    fun `annotation settings saved before favourite pens keep their values and gain the defaults`() {
+        val json = Json { ignoreUnknownKeys = true }
+        val settings = json.decodeFromString<AnnotationToolSettings>(
+            """{"selectedToolName":"PENCIL","toolConfigs":{"PENCIL":{"colorArgb":-16711936,"thickness":0.012}},"penPaletteArgb":[-1]}"""
+        )
+
+        assertEquals(InkType.PENCIL, settings.getActiveTool())
+        assertEquals(0.012f, settings.getToolThickness(InkType.PENCIL), 0.0001f)
+        assertEquals(listOf(-1), settings.penPaletteArgb)
+        assertEquals(SharedPdfPenPresets.defaults, settings.penPresets)
+    }
+
+    @Test
+    fun `applying a favourite pen selects its tool colour and thickness only`() {
+        val settings = AnnotationToolSettings()
+        SharedPdfPenPresets.defaults.forEach { preset ->
+            val applied = settings.withPenPreset(preset)
+            assertEquals(preset.toolId, applied.selectedToolName)
+            assertEquals(preset, applied.getActivePenPreset())
+            assertEquals(settings.penPaletteArgb, applied.penPaletteArgb)
+        }
+        val highlighter = SharedPdfPenPresets.defaults.last()
+        assertEquals("PEN", settings.withPenPreset(highlighter).lastActivePenType)
+
+        val unknown = highlighter.copy(id = "future", toolId = "FROM_THE_FUTURE")
+        assertEquals(settings, settings.withPenPreset(unknown))
+        assertEquals(emptyList<Any>(), settings.copy(penPresets = listOf(unknown)).getAvailablePenPresets())
     }
 
     @Test

@@ -263,4 +263,31 @@ class SharedPdfVirtualPagesTest {
         assertEquals(emptyList(), legacy.blankPageInsertions)
         assertEquals(2, legacy.pageIndex)
     }
+
+    @Test
+    fun `page pattern is inserted changed and persisted with its blank page`() {
+        val ruled = SharedPagePatternSpec(SharedPagePattern.RULED)
+        val grid = SharedPagePatternSpec(SharedPagePattern.GRID, SharedPagePatternSpacing.WIDE)
+        val inserted = SharedPdfReaderState(pageCount = 3, pageIndex = 0).reduce(
+            SharedPdfReaderAction.InsertBlankPageAt(
+                displayIndex = 0, widthPx = 400f, heightPx = 600f, id = "n", pattern = ruled
+            )
+        )
+        assertEquals(ruled, inserted.blankPageInsertions.single().pattern)
+
+        val changed = inserted.reduce(SharedPdfReaderAction.BlankPagePatternChanged(displayIndex = 1, pattern = grid))
+        assertEquals(grid, changed.blankPageInsertions.single().pattern)
+        assertEquals(inserted, inserted.reduce(SharedPdfReaderAction.BlankPagePatternChanged(0, grid)))
+
+        val decoded = SharedPdfReaderStateSerializer.decode(SharedPdfReaderStateSerializer.encode(changed))!!
+        assertEquals(grid, decoded.blankPageInsertions.single().pattern)
+    }
+
+    @Test
+    fun `blank pages saved before patterns existed load as blank`() {
+        val legacy = SharedPdfReaderStateSerializer.decode(
+            """{"pageCount":2,"blankPageInsertions":[{"afterPdfIndex":0,"id":"old"}]}"""
+        )!!
+        assertEquals(SharedPagePattern.BLANK, legacy.blankPageInsertions.single().pattern.pattern)
+    }
 }

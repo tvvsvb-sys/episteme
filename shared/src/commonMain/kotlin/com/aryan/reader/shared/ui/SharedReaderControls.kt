@@ -68,6 +68,7 @@ import com.aryan.reader.shared.hasVariableWeightFace
 import com.aryan.reader.shared.ReaderAiByokSettings
 import com.aryan.reader.shared.ReaderExtrasState
 import com.aryan.reader.shared.ReaderAction
+import com.aryan.reader.shared.ReaderPaperColor
 import com.aryan.reader.shared.ReaderTexture
 import com.aryan.reader.shared.ReaderTextureFilePrefix
 import com.aryan.reader.shared.ReaderTheme
@@ -75,6 +76,9 @@ import com.aryan.reader.shared.ReaderTool
 import com.aryan.reader.shared.ReaderToolbarPreferences
 import com.aryan.reader.shared.ReaderTtsReplacementPreferences
 import com.aryan.reader.shared.readerTextureDisplayName
+import com.aryan.reader.shared.readerTextureForId
+import com.aryan.reader.shared.readerTextureIdForPage
+import com.aryan.reader.shared.withTextureForPage
 import com.aryan.reader.shared.resetReaderFormatSettings
 import com.aryan.reader.shared.sanitizeCustomReaderThemes
 import com.aryan.reader.shared.shouldShowPageWidthFormatControl
@@ -741,13 +745,18 @@ fun SharedReaderThemeControls(
                         rowChoices.forEach { choice ->
                             SharedReaderTextureChoice(
                                 choice = choice,
-                                selected = !choice.isImportAction && settings.textureId == choice.textureId,
+                                selected = !choice.isImportAction &&
+                                    (readerTextureForId(settings.textureId)?.id ?: settings.textureId) == choice.textureId,
                                 texturePreviewContent = texturePreviewContent,
                                 onSelected = {
                                     if (choice.isImportAction) {
                                         onImportTexture?.invoke(settings)?.let(onSettingsChange)
                                     } else {
-                                        onSettingsChange(settings.copy(textureId = choice.textureId))
+                                        onSettingsChange(
+                                            settings.copy(
+                                                textureId = readerTextureIdForPage(choice.textureId, settings.darkMode)
+                                            )
+                                        )
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -944,8 +953,9 @@ internal fun SharedReaderTextureFallbackPreview(
     textureId: String,
     modifier: Modifier = Modifier
 ) {
-    val texture = ReaderTexture.entries.firstOrNull { it.id == textureId }
+    val texture = readerTextureForId(textureId)
     val baseColor = when (texture) {
+        ReaderTexture.KRAFT -> ReaderPaperColor.KRAFT.background
         ReaderTexture.NATURAL_BLACK,
         ReaderTexture.GREY_WASH,
         ReaderTexture.CLASSY_FABRIC,
@@ -1180,7 +1190,8 @@ internal fun SharedReaderCustomThemeDialog(
                             rowChoices.forEach { choice ->
                                 SharedReaderTextureChoice(
                                     choice = choice,
-                                    selected = !choice.isImportAction && textureId == choice.textureId,
+                                    selected = !choice.isImportAction &&
+                                        (readerTextureForId(textureId)?.id ?: textureId) == choice.textureId,
                                     texturePreviewContent = texturePreviewContent,
                                     onSelected = {
                                         if (choice.isImportAction) {
@@ -1220,7 +1231,7 @@ internal fun SharedReaderCustomThemeDialog(
                             isDark = backgroundColor.luminance() < 0.5f,
                             textureId = if (isTexturedMode) textureId else null,
                             isCustom = true
-                        )
+                        ).withTextureForPage()
                     )
                 }
             ) {

@@ -17,6 +17,7 @@ import com.aryan.reader.paginatedreader.BorderStyle
 import com.aryan.reader.paginatedreader.CssStyle
 import com.aryan.reader.paginatedreader.isReaderMissingFigure
 import com.aryan.reader.shared.ReaderTexture
+import com.aryan.reader.shared.readerTextureForId
 import com.aryan.reader.shared.ui.debugMarketingReaderLinkColorOrNull
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.toArgb
@@ -754,10 +755,16 @@ internal fun String.toCssFontUrl(): String {
 
 internal fun String.toTextureOverlayCss(alpha: Float, darkMode: Boolean, dataUri: String?): String {
     val hasTextureData = !dataUri.isNullOrBlank()
+    // A neutral paper with no image to show falls back to the generic light or dark paper grain.
+    val fallbackId = if (readerTextureForId(this)?.darkAssetPath == null) {
+        this
+    } else {
+        (if (darkMode) ReaderTexture.NATURAL_BLACK else ReaderTexture.NATURAL_WHITE).id
+    }
     val texture = dataUri
         ?.takeIf { hasTextureData }
         ?.let { "url('${it.escapeCssString()}')" }
-        ?: when (this) {
+        ?: when (fallbackId) {
             ReaderTexture.NATURAL_WHITE.id,
             ReaderTexture.PAPER.id -> "radial-gradient(circle at 20% 30%, rgba(0,0,0,.09) 0 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.22), rgba(0,0,0,.04))"
             ReaderTexture.NATURAL_BLACK.id,
@@ -774,7 +781,7 @@ internal fun String.toTextureOverlayCss(alpha: Float, darkMode: Boolean, dataUri
     val size = if (hasTextureData) {
         "auto"
     } else {
-        when (this) {
+        when (fallbackId) {
             ReaderTexture.EINK.id,
             ReaderTexture.RETRO_INTRO.id,
             ReaderTexture.PAPER.id,

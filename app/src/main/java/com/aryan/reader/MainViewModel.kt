@@ -130,6 +130,8 @@ import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.PdfTextBoxRepository
 import com.aryan.reader.pdf.data.PdfTextRepository
 import com.aryan.reader.pdf.data.VirtualPage
+import com.aryan.reader.pdf.withPdfBlankPagePattern
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import com.aryan.reader.pptx.PptxCoverGenerator
 import com.aryan.reader.shared.AnnotationExportDocument
 import com.aryan.reader.shared.AnnotationExportFormat
@@ -1876,7 +1878,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
         referenceWidth: Int,
         referenceHeight: Int,
         blankPageId: String? = null,
-        wasManuallyAdded: Boolean = false
+        wasManuallyAdded: Boolean = false,
+        pattern: SharedPagePatternSpec = SharedPagePatternSpec()
     ): PageModificationResult = withContext(Dispatchers.Default + NonCancellable) {
         Timber.d("Adding page at index $insertIndex for book $bookId (manual=$wasManuallyAdded)")
         Timber.tag(PDF_BLANK_PAGE_PERSISTENCE_TAG).i(
@@ -1893,7 +1896,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
             id = blankPageId ?: UUID.randomUUID().toString(),
             width = referenceWidth,
             height = referenceHeight,
-            wasManuallyAdded = wasManuallyAdded
+            wasManuallyAdded = wasManuallyAdded,
+            patternId = pattern.toStorageId()
         )
         newLayout.add(safeIndex, newPage)
 
@@ -1933,6 +1937,18 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         PageModificationResult(newLayout, newAnnotations, newBookmarksJson)
+    }
+
+    /** Changes the ruling of the blank page at [pageIndex]; book pages are left alone. */
+    suspend fun setBlankPagePattern(
+        bookId: String,
+        currentLayout: List<VirtualPage>,
+        pageIndex: Int,
+        pattern: SharedPagePatternSpec
+    ): List<VirtualPage> = withContext(Dispatchers.Default + NonCancellable) {
+        val newLayout = withPdfBlankPagePattern(currentLayout, pageIndex, pattern)
+        if (newLayout != currentLayout) pageLayoutRepository.saveLayout(bookId, newLayout)
+        newLayout
     }
 
     suspend fun removePage(
