@@ -77,6 +77,8 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.zIndex
 import androidx.core.graphics.scale
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
+import com.aryan.reader.shared.ui.SharedPagePatternLayer
 import com.aryan.reader.shared.pdf.PdfHighlightRect
 import com.aryan.reader.shared.pdf.pdfHighlightLinePath
 import com.aryan.reader.shared.pdf.pdfHighlightLines
@@ -1137,7 +1139,9 @@ internal fun PdfPageRenderer(
     detectedBubbles: List<SpeechBubble> = emptyList(),
     animatingBubbleIndex: Int = -1,
     bubbleExpansionProgress: Float = 0f,
-    expandedBubbleRender: ExpandedBubbleRender? = null
+    expandedBubbleRender: ExpandedBubbleRender? = null,
+    // Ruling for blank pages only; null for printed book pages.
+    blankPagePattern: SharedPagePatternSpec? = null
 ) {
     val mainProtectedRects = if (staticData.excludeImages) {
         staticData.imageRects.item
@@ -1232,6 +1236,17 @@ internal fun PdfPageRenderer(
                     renderedBitmap = renderedMainBitmap,
                     renderedTiles = renderedMainTiles,
                 )
+                if (blankPagePattern != null && staticData.targetWidth > 0 && staticData.targetHeight > 0) {
+                    SharedPagePatternLayer(
+                        spec = blankPagePattern,
+                        isDarkPaper = staticData.isDarkMode,
+                        pageWidthPx = staticData.targetWidth.toFloat(),
+                        pageHeightPx = staticData.targetHeight.toFloat(),
+                        offsetXPx = staticData.centeringOffsetX,
+                        offsetYPx = staticData.centeringOffsetY,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             // Layer 2: The Lightweight Highlights

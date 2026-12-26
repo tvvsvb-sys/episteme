@@ -409,6 +409,7 @@ class PdfReaderRepositoryTest {
         val pages = listOf(
             VirtualPage.PdfPage(0),
             VirtualPage.BlankPage(id = "blank-1", width = 612, height = 792, wasManuallyAdded = true),
+            VirtualPage.BlankPage(id = "blank-2", width = 612, height = 792, patternId = "ruled:wide"),
             VirtualPage.PdfPage(3)
         )
 

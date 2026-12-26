@@ -210,8 +210,7 @@ class ReaderAppearanceModelsTest {
         assertEquals(ReaderTexture.entries.size, ReaderTexture.entries.map { it.id }.toSet().size)
         assertEquals(ReaderTexture.entries.size, ReaderTexture.entries.map { it.assetPath }.toSet().size)
         assertEquals(BuiltInPdfReaderThemes.size, BuiltInPdfReaderThemes.map { it.id }.toSet().size)
-        val textureIds = ReaderTexture.entries.map { it.id }
-        assertTrue(BuiltInPdfReaderThemes.mapNotNull { it.textureId }.all { it in textureIds })
+        assertTrue(BuiltInPdfReaderThemes.mapNotNull { it.textureId }.all { readerTextureForId(it) != null })
     }
 
     @Test

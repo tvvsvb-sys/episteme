@@ -24,6 +24,7 @@ import com.aryan.reader.pdf.PDF_BLANK_PAGE_PERSISTENCE_TAG
 import com.aryan.reader.pdf.pdfLayoutDebugSummary
 import com.aryan.reader.data.writeJsonAtomically
 import com.aryan.reader.data.withSidecarIoLock
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -33,7 +34,16 @@ import timber.log.Timber
 
 sealed class VirtualPage {
     data class PdfPage(val pdfIndex: Int) : VirtualPage()
-    data class BlankPage(val id: String, val width: Int, val height: Int, val wasManuallyAdded: Boolean = false) : VirtualPage()
+    data class BlankPage(
+        val id: String,
+        val width: Int,
+        val height: Int,
+        val wasManuallyAdded: Boolean = false,
+        /** SharedPagePatternSpec storage id; null is a plain page. */
+        val patternId: String? = null,
+    ) : VirtualPage() {
+        val pattern: SharedPagePatternSpec get() = SharedPagePatternSpec.fromStorageId(patternId)
+    }
 }
 
 class PageLayoutRepository(private val context: Context) {
@@ -65,6 +75,7 @@ class PageLayoutRepository(private val context: Context) {
                     obj.put("w", page.width)
                     obj.put("h", page.height)
                     obj.put("manual", page.wasManuallyAdded)
+                    page.patternId?.let { obj.put("pattern", it) }
                 }
             }
             jsonArray.put(obj)
@@ -113,7 +124,8 @@ class PageLayoutRepository(private val context: Context) {
                         val w = obj.optInt("w", 595)
                         val h = obj.optInt("h", 842)
                         val isManual = obj.optBoolean("manual", false)
-                        list.add(VirtualPage.BlankPage(obj.getString("id"), w, h, isManual))
+                        val patternId = obj.optString("pattern").ifBlank { null }
+                        list.add(VirtualPage.BlankPage(obj.getString("id"), w, h, isManual, patternId))
                     }
                 }
                 Timber.tag(PDF_BLANK_PAGE_PERSISTENCE_TAG).i(
@@ -165,7 +177,8 @@ class PageLayoutRepository(private val context: Context) {
                         val w = obj.optInt("w", 595)
                         val h = obj.optInt("h", 842)
                         val isManual = obj.optBoolean("manual", false)
-                        list.add(VirtualPage.BlankPage(obj.getString("id"), w, h, isManual))
+                        val patternId = obj.optString("pattern").ifBlank { null }
+                        list.add(VirtualPage.BlankPage(obj.getString("id"), w, h, isManual, patternId))
                     }
                 }
                 Timber.tag("PdfExportDebug").i("PageLayoutRepo: Parsed ${list.size} virtual pages (${

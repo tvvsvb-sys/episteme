@@ -1,6 +1,8 @@
 package com.aryan.reader.pdf
 
 import com.aryan.reader.pdf.data.VirtualPage
+import com.aryan.reader.shared.pdf.SharedPagePattern
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,5 +79,19 @@ class PdfPageAnnotationRemappingTest {
                 hasBookmark = false,
             )
         )
+    }
+
+    @Test
+    fun `page pattern changes only the chosen blank page`() {
+        val blank = VirtualPage.BlankPage("a", 595, 842)
+        val layout = listOf(VirtualPage.PdfPage(0), blank, VirtualPage.BlankPage("b", 595, 842))
+        val grid = SharedPagePatternSpec(SharedPagePattern.GRID)
+
+        val updated = withPdfBlankPagePattern(layout, 1, grid)
+
+        assertEquals(grid, (updated[1] as VirtualPage.BlankPage).pattern)
+        assertEquals(layout[2], updated[2])
+        assertEquals(layout, withPdfBlankPagePattern(layout, 0, grid))
+        assertEquals(layout, withPdfBlankPagePattern(updated, 1, SharedPagePatternSpec()))
     }
 }
