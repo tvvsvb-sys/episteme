@@ -165,6 +165,9 @@ android {
             applicationIdSuffix = ".writing"
             versionNameSuffix = "-writing"
             signingConfig = signingConfigs.getByName("debug")
+            // Off while a crash seen only in shrunk builds is being traced.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
