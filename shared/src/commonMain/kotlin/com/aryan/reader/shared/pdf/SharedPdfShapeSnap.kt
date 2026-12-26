@@ -50,7 +50,7 @@ internal data class SharedPdfShapeTuning(
 const val SHARED_PDF_SHAPE_HOLD_MILLIS = 450L
 
 /** How far a resting pen may wander. */
-const val SHARED_PDF_PEN_HOLD_JITTER_DP = 7f
+const val SHARED_PDF_PEN_HOLD_JITTER_DP = 5f
 
 /**
  * Where and since when the pen has been resting, in screen px and event time.
@@ -116,6 +116,11 @@ data class SharedPdfSnappedShape(
                 }
                 travelled += length
             }
+            // Stored twice, the ends of a closed shape get no taper, so its joint does not show.
+            if (first().hasPressure && outline.size > 2 && outline.first().let { a -> outline.last().let { b -> a.x == b.x && a.y == b.y } }) {
+                add(0, first())
+                add(last())
+            }
         }
     }
 
@@ -169,9 +174,13 @@ internal fun recognizeSharedPdfShape(
     val path = raw.evenlySpaced(SAMPLES)
 
     val fitted = fitLine(path, tuning) ?: fitArrow(path, tuning) ?: fitLoop(path, tuning) ?: return null
-    // Every point copies one from mid-stroke, so pressure and the like are kept
-    // and are the same along the whole shape.
-    val template = points[points.size / 2].copy(timestamp = points.first().timestamp)
+    // Every point copies one from mid-stroke with the stroke's mean pressure, so
+    // the whole shape is as heavy as the drawing was.
+    val pressed = points.filter { it.hasPressure }
+    val template = points[points.size / 2].copy(
+        timestamp = points.first().timestamp,
+        pressure = if (pressed.isEmpty()) PDF_INK_UNKNOWN else pressed.map { it.pressure }.average().toFloat(),
+    )
     val outline = fitted.outline.onPage(template, aspect, clamp = false)
     val center = fitted.center
     if (center == null) {

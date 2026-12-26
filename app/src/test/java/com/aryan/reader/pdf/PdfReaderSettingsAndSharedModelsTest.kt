@@ -221,7 +221,7 @@ class PdfReaderSettingsAndSharedModelsTest {
             )
             assertTrue(
                 "$path must keep change.position as the batch's last sample",
-                block.contains("current = SharedPdfInkSample(")
+                block.contains("current = stylusAxes.sample(")
             )
         }
     }

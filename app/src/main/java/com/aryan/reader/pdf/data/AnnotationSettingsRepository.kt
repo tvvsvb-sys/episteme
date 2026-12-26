@@ -28,6 +28,7 @@ import com.aryan.reader.shared.pdf.SharedPdfPenPreset
 import com.aryan.reader.shared.pdf.SharedPdfPenPresets
 import com.aryan.reader.pdf.toSharedPdfInkTool
 import com.aryan.reader.shared.pdf.SharedPdfAnnotationPenTools
+import com.aryan.reader.shared.pdf.SharedPdfEraserMode
 import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,8 +88,12 @@ data class AnnotationToolSettings(
     val isHighlighterSnapEnabled: Boolean = false,
     val penPresets: List<SharedPdfPenPreset> = SharedPdfPenPresets.defaults,
     /** [SharedPdfPressureSensitivity] name; unknown or missing means normal. */
-    val pressureSensitivityName: String = SharedPdfPressureSensitivity.NORMAL.name
+    val pressureSensitivityName: String = SharedPdfPressureSensitivity.NORMAL.name,
+    /** [SharedPdfEraserMode] name; unknown or missing means part of a stroke. */
+    val eraserModeName: String = SharedPdfEraserMode.PART.name
 ) {
+    fun getEraserMode(): SharedPdfEraserMode = SharedPdfEraserMode.fromName(eraserModeName)
+
     fun getPressureSensitivity(): SharedPdfPressureSensitivity =
         SharedPdfPressureSensitivity.fromName(pressureSensitivityName)
 
@@ -278,6 +283,10 @@ class AnnotationSettingsRepository(context: Context) {
 
     fun updatePressureSensitivity(sensitivity: SharedPdfPressureSensitivity) {
         saveSettings { current -> current.copy(pressureSensitivityName = sensitivity.name) }
+    }
+
+    fun updateEraserMode(mode: SharedPdfEraserMode) {
+        saveSettings { current -> current.copy(eraserModeName = mode.name) }
     }
 
     fun updateTextStyle(style: TextStyleConfig) {

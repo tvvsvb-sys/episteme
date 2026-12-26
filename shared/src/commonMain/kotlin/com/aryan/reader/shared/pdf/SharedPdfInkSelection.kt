@@ -77,7 +77,7 @@ fun SharedPdfAnnotation.scaledSharedSelectionAround(
     scale: Float,
 ): SharedPdfAnnotation {
     if (scale == 1f) return this
-    val range = sharedPdfSelectionStrokeWidthRangeFor(tool)
+    val range = if (SharedPdfTape.isTape(id)) SharedPdfTape.thicknessRange else sharedPdfSelectionStrokeWidthRangeFor(tool)
     return copy(
         points = points.scaledPdfPointsAround(pivotX, pivotY, scale, scale),
         strokeWidth = (strokeWidth * scale).coerceIn(range.start, range.endInclusive),
@@ -96,7 +96,7 @@ fun SharedPdfAnnotation.scaledSharedSelectionAroundXY(
     scaleY: Float,
 ): SharedPdfAnnotation {
     if (scaleX == 1f && scaleY == 1f) return this
-    val range = sharedPdfSelectionStrokeWidthRangeFor(tool)
+    val range = if (SharedPdfTape.isTape(id)) SharedPdfTape.thicknessRange else sharedPdfSelectionStrokeWidthRangeFor(tool)
     val widthFactor = sqrt(scaleX * scaleY)
     return copy(
         points = points.scaledPdfPointsAround(pivotX, pivotY, scaleX, scaleY),

@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -96,6 +97,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -356,7 +358,7 @@ internal data class PdfSelectionOverlayLayout(val widthPx: Int, val heightPx: In
 
 @Suppress("UnusedVariable")
 @SuppressLint("UnusedBoxWithConstraintsScope", "BinaryOperationInTimber")
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun PdfVerticalReader(
     modifier: Modifier = Modifier,
@@ -1774,7 +1776,9 @@ internal fun PdfVerticalReader(
         val currentOnDoubleTapDragZoom by rememberUpdatedState(onDoubleTapDragZoom)
         val currentOnDoubleTapDragZoomEnd by rememberUpdatedState(onDoubleTapDragZoomEnd)
 
-        val globalDrawingModifier = Modifier.pointerInput(
+        val stylusAxes = remember { PdfStylusAxes() }
+        // The spy is outside the ink detector, so it has read an event before the detector handles it.
+        val globalDrawingModifier = Modifier.motionEventSpy(stylusAxes::record).pointerInput(
             isEditMode,
             layoutInfo,
             selectedTool,
@@ -1857,19 +1861,28 @@ internal fun PdfVerticalReader(
                     uptimeMillis = down.uptimeMillis
                 )
 
+                // The pressure Compose has for the landing itself, for when a wait in between
+                // made the spy move on to later events.
+                val start = stylusAxes.sample(down.position, down.uptimeMillis, isPen).let {
+                    if (isPen && it.pressure < 0f) it.copy(pressure = down.pressure) else it
+                }
+                val shapeHold = PdfShapeHold(down.position, down.uptimeMillis, this.density)
+
+                /** [onPage] keeps to one page, wherever the pen is; otherwise it is the page below the pen. */
                 fun getPageAndPoint(
-                    screenOffset: Offset,
-                    eventTimeMillis: Long
+                    sample: SharedPdfInkSample,
+                    onPage: Int? = null
                 ): Pair<Int, PdfPoint>? {
                     val zoom = cameraZoom
                     val panX = cameraPanX
                     val panY = cameraPanY
 
-                    val docX = (screenOffset.x - panX) / zoom
-                    val docY = (screenOffset.y - panY) / zoom
+                    val docX = (sample.position.x - panX) / zoom
+                    val docY = (sample.position.y - panY) / zoom
 
                     val pageLayout = layoutInfo.firstOrNull { page ->
-                        docY >= page.y && docY <= (page.y + page.height)
+                        if (onPage != null) page.index == onPage
+                        else docY >= page.y && docY <= (page.y + page.height)
                     } ?: return null
 
                     val localY = docY - pageLayout.y
@@ -1877,7 +1890,14 @@ internal fun PdfVerticalReader(
                     val normX = (docX / pageLayout.width).coerceIn(0f, 1f)
                     val normY = (localY / pageLayout.height).coerceIn(0f, 1f)
 
-                    return pageLayout.index to PdfPoint(normX, normY, eventTimeMillis)
+                    return pageLayout.index to PdfPoint(
+                        normX,
+                        normY,
+                        eventTimeOrigin + sample.eventTimeMillis,
+                        sample.pressure,
+                        sample.tilt,
+                        sample.orientation
+                    )
                 }
 
                 var isCanceled = false
@@ -1887,10 +1907,7 @@ internal fun PdfVerticalReader(
                         globalEraserPosition = down.position
                     }
 
-                    val startData = getPageAndPoint(
-                        down.position,
-                        eventTimeOrigin + down.uptimeMillis
-                    )
+                    val startData = getPageAndPoint(start)
                     if (startData != null) {
                         val (pageIndex, point) = startData
                         onDrawStart(pageIndex, point, isEraserOverride)
@@ -1900,8 +1917,20 @@ internal fun PdfVerticalReader(
                     var lastPageIndex = startData?.first
 
                     do {
-                        val event = awaitPointerEvent()
+                        val event = awaitPdfInkEvent(shapeHold)
+                        if (event == null) {
+                            val page = layoutInfo.firstOrNull { it.index == lastPageIndex }
+                            shapeHold.onRested(
+                                drawingState.takeUnless { isEraserOverride || page == null },
+                                if (page == null) 1f else page.width / page.height,
+                                scope
+                            )
+                            continue
+                        }
                         val change = event.changes.firstOrNull { it.id == down.id }
+                        event.changes.firstOrNull()?.let {
+                            shapeHold.onEvent(it.uptimeMillis, change?.position)
+                        }
 
                         // Only a finger stroke can turn into something else: a two-finger
                         // gesture, or a palm the pen has just replaced. The platform also
@@ -1925,6 +1954,18 @@ internal fun PdfVerticalReader(
                         if (change == null && penInputPolicy.isPenPressed(down.id.value)) continue
                         if (change == null || !change.pressed) break
 
+                        // The stroke is a shape now, which moving on resizes.
+                        if (drawingState.heldShape != null) {
+                            if (shapeHold.resizesShape(change.position)) {
+                                getPageAndPoint(
+                                    SharedPdfInkSample(change.position, change.uptimeMillis),
+                                    onPage = lastPageIndex
+                                )?.let { (_, point) -> drawingState.resizeShape(point) }
+                            }
+                            change.consume()
+                            continue
+                        }
+
                         // Shared parity (SharedMobilePdfRendering): the barrel
                         // button is re-read every event, so pressing it
                         // mid-stroke switches to the eraser instead of waiting
@@ -1938,9 +1979,9 @@ internal fun PdfVerticalReader(
 
                         val samples = sharedPdfInkSamplesForChange(
                             historical = change.historical.map {
-                                SharedPdfInkSample(it.position, it.uptimeMillis)
+                                stylusAxes.sample(it.position, it.uptimeMillis, isPen)
                             },
-                            current = SharedPdfInkSample(change.position, change.uptimeMillis),
+                            current = stylusAxes.sample(change.position, change.uptimeMillis, isPen),
                             lastEmittedPosition = lastEmittedPosition,
                             minDistancePx = SHARED_PDF_INK_MIN_SAMPLE_DISTANCE_PX
                         )
@@ -1951,10 +1992,10 @@ internal fun PdfVerticalReader(
                                 globalEraserPosition = sample.position
                             }
 
-                            val dragData = getPageAndPoint(
-                                sample.position,
-                                eventTimeOrigin + sample.eventTimeMillis
+                            drawingState.onStrokeMove(
+                                sample.position.x, sample.position.y, sample.eventTimeMillis
                             )
+                            val dragData = getPageAndPoint(sample)
                             if (dragData != null) {
                                 val (pageIndex, point) = dragData
 
