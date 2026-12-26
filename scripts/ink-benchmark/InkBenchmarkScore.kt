@@ -46,12 +46,17 @@ object InkScore {
         for (i in ix.indices) {
             var best = Double.MAX_VALUE
             var bi = near
-            for (k in max(0, near - 60)..min(clean.x.lastIndex, near + 120)) {
-                val dx = clean.x[k] - ix[i]
-                val dy = clean.y[k] - iy[i]
-                val d = dx * dx + dy * dy
-                if (d < best) { best = d; bi = k }
+            fun search(range: IntRange) {
+                for (k in range) {
+                    val dx = clean.x[k] - ix[i]
+                    val dy = clean.y[k] - iy[i]
+                    val d = dx * dx + dy * dy
+                    if (d < best) { best = d; bi = k }
+                }
             }
+            search(max(0, near - 60)..min(clean.x.lastIndex, near + 120))
+            // Lost its place at a sharp reversal, which said nothing about the ink itself.
+            if (best > 9.0) search(clean.x.indices)
             near = bi
             dist += sqrt(best)
             if (i in 3 until ix.size - 3 && bi in 8 until clean.x.size - 8) {
@@ -90,7 +95,9 @@ object InkScore {
         }
         return doubleArrayOf(
             dist.average(), dist[(dist.size * .95).toInt().coerceAtMost(dist.lastIndex)], corner,
-            if (angleN == 0) Double.NaN else Math.toDegrees(sqrt(angleSum / angleN)), settle, if (lagN == 0) Double.NaN else lag / lagN,
+            // A dot has no direction. Judging it only when a filter happens to leave enough points
+            // would make neighbouring settings incomparable.
+            if (clean.x.size < 100 || angleN == 0) Double.NaN else Math.toDegrees(sqrt(angleSum / angleN)), settle, if (lagN == 0) Double.NaN else lag / lagN,
         )
     }
 

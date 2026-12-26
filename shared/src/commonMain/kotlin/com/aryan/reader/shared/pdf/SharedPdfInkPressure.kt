@@ -11,7 +11,7 @@ import kotlin.math.pow
 enum class SharedPdfPressureSensitivity(internal val exponent: Float) {
     /** Full weight with a light hand. */
     LIGHT(0.55f),
-    NORMAL(0.8f),
+    NORMAL(0.7f),
     /** Needs a firm hand for full weight. */
     FIRM(1.25f);
 

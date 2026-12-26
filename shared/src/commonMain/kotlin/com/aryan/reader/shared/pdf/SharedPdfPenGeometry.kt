@@ -32,6 +32,18 @@ fun sharedPdfUsesPenGeometry(tool: PdfInkTool, strokeHasPressure: Boolean): Bool
     else -> false
 }
 
+/**
+ * Pens that narrow towards both ends of a stroke. An end that is stored twice, with one position and
+ * one time, was cut and stays blunt: the ink next to an eraser keeps the width it had, and a closed
+ * shape has no thin spot at its joint. The pen itself never produces such a pair.
+ */
+fun sharedPdfPenTapers(tool: PdfInkTool, strokeHasPressure: Boolean): Boolean =
+    strokeHasPressure && profileFor(tool).taperLength > 0f
+
+/** Usual width of a pen's ink as a multiple of the chosen stroke width. */
+internal fun sharedPdfPenPlainWidth(tool: PdfInkTool): Float =
+    if (sharedPdfUsesPenGeometry(tool, strokeHasPressure = true)) profileFor(tool).plainWidth else 1f
+
 /** Opacity a pen adds on top of its colour. Marker ink builds up where strokes cross. */
 fun sharedPdfPenAlpha(tool: PdfInkTool): Float = if (tool == PdfInkTool.MARKER) 0.86f else 1f
 
@@ -158,17 +170,16 @@ class SharedPdfPenStroke(
         var dark = 0.40f + 0.62f * p
         speed[i] = 0f
         if (i > 0) {
-            val dx = x - px[i - 1]
-            val dy = y - py[i - 1]
-            val distance = sqrt(dx * dx + dy * dy)
-            val dt = timestamp - pt[i - 1]
-            speed[i] = if (dt <= 0L) speed[i - 1] else {
-                val now = distance / SHARED_PDF_PEN_UNITS_PER_PAGE / dt
-                val blend = min(1f, dt / 40f)
-                speed[i - 1] + (now - speed[i - 1]) * blend
-            }
+            val blend = min(1f, (timestamp - pt[i - 1]).coerceAtLeast(0L) / 40f)
+            speed[i] = speed[i - 1] + (segmentSpeed(i, speed[i - 1]) - speed[i - 1]) * blend
         }
-        if (profile.speedThinning > 0f) width *= max(0.55f, 1f / (1f + speed[i] * profile.speedThinning))
+        if (i == 2 && startIsCut()) {
+            // The pen was already moving where the eraser cut, so there is no speeding up to show.
+            speed[2] = segmentSpeed(2, speed[2])
+            pw[0] *= speedWidth(speed[2])
+            pw[1] = pw[0]
+        }
+        width *= speedWidth(speed[i])
         if (profile.grain && tilt > TILT_START) {
             // Laid on its side a pencil shades: wide and pale.
             val lean = min(1f, (tilt - TILT_START) / TILT_RANGE)
@@ -187,6 +198,19 @@ class SharedPdfPenStroke(
         pd[i] = dark
     }
 
+    /** Page widths per ms on the way to point [i]; [fallback] when both points carry the same time. */
+    private fun segmentSpeed(i: Int, fallback: Float): Float {
+        val dt = pt[i] - pt[i - 1]
+        return if (dt <= 0L) fallback else distance(px[i - 1], py[i - 1], px[i], py[i]) / SHARED_PDF_PEN_UNITS_PER_PAGE / dt
+    }
+
+    private fun speedWidth(speed: Float): Float =
+        if (profile.speedThinning > 0f) max(0.55f, 1f / (1f + speed * profile.speedThinning)) else 1f
+
+    private fun sameSample(i: Int, j: Int) = px[i] == px[j] && py[i] == py[j] && pt[i] == pt[j]
+    private fun startIsCut() = points > 2 && sameSample(0, 1)
+    private fun endIsCut() = points > 2 && sameSample(points - 1, points - 2)
+
     /**
      * Rebuilds what the new points changed. Chunks that became final are passed to
      * [onFinished] one by one; the unfinished rest replaces the contents of [tail].
@@ -203,6 +227,8 @@ class SharedPdfPenStroke(
             nodes = lastNode[keep] + 1
         }
         for (segment in keep until points - 1) addSegment(segment)
+        bluntStart = startIsCut()
+        bluntEnd = endIsCut()
         settledPoints = max(settledPoints, points - SHARED_PDF_INK_UNSETTLED_POINTS)
         if (nodes == 1) {
             // A tap reports the light pressure of first contact; a dot still has to be seen.
@@ -231,6 +257,8 @@ class SharedPdfPenStroke(
         }
     }
 
+    private var bluntStart = false
+    private var bluntEnd = false
     private val taperUnits = if (hasPressure) profile.taperLength * baseWidth else 0f
 
     private fun addSegment(i: Int) {
@@ -321,7 +349,10 @@ class SharedPdfPenStroke(
         val total = ns[nodes - 1]
         val length = min(taperUnits, total * TAPER_SHARE)
         if (length <= 0f) return nw[i]
-        return nw[i] * taper(ns[i] / length) * taper((total - ns[i]) / length)
+        var width = nw[i]
+        if (!bluntStart) width *= taper(ns[i] / length)
+        if (!bluntEnd) width *= taper((total - ns[i]) / length)
+        return width
     }
 
     private fun taper(u: Float): Float {

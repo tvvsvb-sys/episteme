@@ -7,6 +7,8 @@ import com.aryan.reader.shared.pdf.SharedPdfInkSmoother
 import com.aryan.reader.shared.pdf.SharedPdfLegacyInkAnnotation
 import com.aryan.reader.shared.pdf.SharedPdfLegacyInkCodec
 import com.aryan.reader.shared.pdf.SharedPdfPenStroke
+import com.aryan.reader.shared.pdf.SharedPdfPressureSensitivity
+import com.aryan.reader.shared.pdf.sharedPdfPressureResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -61,7 +63,7 @@ private fun refine(start: DoubleArray, score: (DoubleArray) -> Double): Pair<Dou
 
 /** The code the app ships, run through the same scoring. */
 private fun shipped() = Candidate("shipped", "shipped smoother") { t, x, y ->
-    val page = 1600.0
+    val page = 2000.0 // wide enough that the longest stroke is not cut off at the page edge
     val (fx, fy, _) = runShipped(t, x, y, null, page)
     Filtered(fx, fy)
 }
@@ -178,7 +180,7 @@ fun main(args: Array<String>) {
         InkScore.pressure(hold) { t, p -> runShipped(t, DoubleArray(p.size), DoubleArray(p.size), p, 1.0).third }.score,
     ))
     performance()
-    chart?.let { drawChart(it, tune, best, map, widths, writing, gammas) }
+    chart?.let { drawChart(it, tune, hold, best, map, widths, writing, gammas) }
 }
 
 private fun performance() {
@@ -227,7 +229,7 @@ private val BLUE = Color(0x1F, 0x5F, 0xBF)
 private val GREY = Color(0xB8, 0xB8, 0xB4)
 
 private fun drawChart(
-    file: File, tune: List<SampledStroke>, best: List<Candidate>, map: Map<Int, List<Double>>, widths: List<Double>,
+    file: File, tune: List<SampledStroke>, hold: List<SampledStroke>, best: List<Candidate>, map: Map<Int, List<Double>>, widths: List<Double>,
     writing: List<Double>, gammas: List<Double>,
 ) {
     val image = BufferedImage(1600, 1290, BufferedImage.TYPE_INT_RGB)
@@ -266,22 +268,23 @@ private fun drawChart(
         mark?.let { (a, b) -> g.color = BLUE; g.fillOval(mx(a).toInt() - 6, my(b).toInt() - 6, 12, 12) }
     }
     val chosen = widths.indexOf(27.0)
-    plot(40, "Position: samples used on each side", "Dot: shipped, 4 samples and 27 ms", listOf(
+    plot(40, "Position: samples used on each side", "Dot: shipped, 4 samples and a 27 ms window", listOf(
         Triple("14 ms", map.map { it.key.toDouble() to it.value[widths.indexOf(14.0)] }, GREY),
         Triple("60 ms", map.map { it.key.toDouble() to it.value[widths.indexOf(60.0)] }, GREY),
         Triple("27 ms", map.map { it.key.toDouble() to it.value[chosen] }, BLUE),
     ), 4.0 to map.getValue(4)[chosen])
     val pk = (2..9).map { it.toDouble() to InkScore.pressure(tune, onPressure(InkFilters.centred(it, 27.0, 2))).score }
-    plot(560, "Pressure: samples used on each side", "One window serves both; the top is flat", listOf(Triple("", pk, BLUE)), pk.first { it.first == 4.0 })
+    plot(560, "Pressure: samples used on each side", "One window serves both; flat from 5 to 7", listOf(Triple("", pk, BLUE)), pk.first { it.first == 4.0 })
+    val shippedExponent = kotlin.math.ln(sharedPdfPressureResponse(.5f, SharedPdfPressureSensitivity.NORMAL).toDouble()) / kotlin.math.ln(.5)
     val curve = gammas.filter { it in .3..1.3 }.map { it to responseScore(writing) { u -> u.pow(it) } }
-    plot(1080, "Pressure response: exponent", "Design proxy, to be settled by hand feel", listOf(Triple("", curve, BLUE)), curve.minBy { abs(it.first - .7) })
+    plot(1080, "Pressure response: exponent", "Dot: shipped. Design proxy, to be settled by hand", listOf(Triple("", curve, BLUE)), curve.minBy { abs(it.first - shippedExponent) })
 
-    text("The same samples through each method, enlarged. Green is the true path.", 40, 440, 17, INK, true)
+    text("The same samples through each method, enlarged. Green is the true path. Number: score on held-out strokes.", 40, 440, 17, INK, true)
     val rows = listOf("small a" to 6.0, "corners" to 5.2, "slow line" to 9.0)
     val shown = listOf(best[0], best[1], best.first { it.family == "One Euro" }, best.first { it.family == "spring" }, best.first { it.family == "Kalman" }, shipped())
     shown.forEachIndexed { column, c ->
         val x = 40 + column * 258
-        text(if (column == 5) "Shipped: centred fit" else if (column == 0) "No smoothing" else c.family.replaceFirstChar { it.uppercase() } + " (best)", x, 472, 15, if (column == 5) BLUE else INK, true)
+        text((if (column == 5) "Shipped: centred fit" else if (column == 0) "No smoothing" else c.family.replaceFirstChar { it.uppercase() } + " (best)") + "  %.1f".format(InkScore.position(hold, c).score), x, 472, 15, if (column == 5) BLUE else INK, true)
         rows.forEachIndexed { r, (name, zoom) ->
             val s = tune.filter { it.name.startsWith(name) }.maxBy { it.x.size }
             val clean = requireNotNull(s.clean)

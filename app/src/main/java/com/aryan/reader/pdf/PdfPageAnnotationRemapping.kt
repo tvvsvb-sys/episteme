@@ -129,6 +129,14 @@ internal fun remapPdfHistoryActionsForLayoutChange(
                 )
                 remappedItems.takeIf { it.isNotEmpty() }?.let(HistoryAction::Remove)
             }
+            is HistoryAction.Erase -> action.erasure.remapped(
+                pageMapping = buildPdfPageIndexMapping(
+                    currentLayout = currentLayout,
+                    updatedLayout = updatedLayout,
+                    sourcePageIndices = action.erasure.removed.keys
+                ),
+                remap = { remapPdfAnnotationsForLayoutChange(currentLayout, updatedLayout, it) },
+            )?.let(HistoryAction::Erase)
             is HistoryAction.Transform -> {
                 val mapping = buildPdfPageIndexMapping(
                     currentLayout = currentLayout,

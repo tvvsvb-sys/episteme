@@ -2631,7 +2631,7 @@ private fun PdfViewerScreenContent(
         selectionStyleSnapshot = null
         undoStack.clear()
         redoStack.clear()
-        erasedAnnotationsFromStroke.clear()
+        drawingState.eraser.start()
         drawingState.onDrawCancel()
 
         if (loadingBookId == null) {
@@ -3817,7 +3817,7 @@ private fun PdfViewerScreenContent(
             selectedTextBoxId = null
             undoStack.clear()
             redoStack.clear()
-            erasedAnnotationsFromStroke.clear()
+            drawingState.eraser.start()
             drawingState.onDrawCancel()
             currentBookId = openBookPlan.bookId
         }
@@ -6641,6 +6641,7 @@ private fun PdfViewerDocumentSetup(
     var selectedTextBoxId by rememberSaveable { mutableStateOf<String?>(null) }
     val userHighlights = remember { mutableStateListOf<PdfUserHighlight>() }
     val drawingState = remember { PdfDrawingState() }
+    drawingState.pressureSensitivity = toolSettings.getPressureSensitivity()
     val pdfiumCore = remember { PdfiumCoreProvider.coreOrNull }
     val verticalReaderState = rememberVerticalPdfReaderState()
     var virtualPages by remember { mutableStateOf<List<VirtualPage>>(emptyList()) }
@@ -7207,16 +7208,31 @@ private class PdfViewerSurfaceState {
 
     /** Undoes what a palm drew or erased before the pen landed. */
     fun discardTouchStroke() {
-        val wasErasing = drawingState.isStrokeInProgress && drawingState.currentAnnotation == null
         drawingState.onDrawCancel()
-        if (!wasErasing || erasedAnnotationsFromStroke.isEmpty()) return
         var annotations by allAnnotations
-        val restored = annotations.toMutableMap()
-        erasedAnnotationsFromStroke.forEach { (pageIndex, erased) ->
-            restored[pageIndex] = restored[pageIndex].orEmpty() + erased
-        }
-        annotations = restored
-        erasedAnnotationsFromStroke.clear()
+        annotations = drawingState.eraser.cancel(annotations)
+    }
+
+    fun startErasing() {
+        // An eraser gesture that a second finger ended was never finished.
+        finishErasing()
+        drawingState.onEraserStrokeStart()
+    }
+
+    fun eraseInk(pageIndex: Int, point: PdfPoint, radius: Float, pageAspectRatio: Float) {
+        var annotations by allAnnotations
+        annotations = drawingState.eraser.erase(
+            annotations, pageIndex, point, radius, pageAspectRatio, toolSettings.getEraserMode()
+        )
+    }
+
+    /** Saves what the eraser did, as one undo step. */
+    fun finishErasing() {
+        val annotations by allAnnotations
+        val erasure = drawingState.eraser.finish(annotations) ?: return
+        persistInkAnnotationsNow(annotations, erasure.removed.values.flatten(), "erase_end")
+        undoStack.add(HistoryAction.Erase(erasure))
+        redoStack.clear()
     }
 
     var richTextController: RichTextController? = null
@@ -8131,34 +8147,16 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
                                         if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
                                         } else if (effectiveTool == InkType.ERASER) {
-                                            drawingState.onEraserStrokeStart()
-                                            lastEraserPoint = point
-                                            erasedAnnotationsFromStroke.clear()
+                                            surfaceState.startErasing()
                                             val eraserStrokeWidth = resolveEraserStrokeWidth(
                                                 isEraserOverride,
                                                 currentStrokeWidthState,
                                                 currentEraserStrokeWidthState
                                             )
 
-                                            val aspectRatio = pageAspectRatios.getOrElse(pageIndex) { 1f }
-                                            val existing = allAnnotations[pageIndex] ?: emptyList()
-                                            val toRemove = existing.filter {
-                                                isAnnotationHit(it, point, lastEraserPoint, aspectRatio, eraserStrokeWidth)
-                                            }
-                                            if (toRemove.isNotEmpty()) {
-                                                val batch =
-                                                    erasedAnnotationsFromStroke.getOrPut(
-                                                        pageIndex
-                                                    ) {
-                                                        mutableListOf()
-                                                    }
-                                                batch.addAll(toRemove)
-
-                                                val newList =
-                                                    existing - toRemove.toSet()
-                                                allAnnotations =
-                                                    allAnnotations + (pageIndex to newList)
-                                            }
+                                            surfaceState.eraseInk(
+                                                pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                                            )
                                         } else {
                                             val pointWithTime = point.copy(
                                                 timestamp = System.currentTimeMillis()
@@ -8430,23 +8428,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         currentStrokeWidthState,
                                         currentEraserStrokeWidthState
                                     )
-                                    val aspectRatio = pageAspectRatios.getOrElse(pageIndex) { 1f }
-                                    val existing = allAnnotations[pageIndex] ?: emptyList()
-                                    val toRemove = existing.filter {
-                                        isAnnotationHit(it, point, lastEraserPoint, aspectRatio, eraserStrokeWidth)
-                                    }
-                                    lastEraserPoint = point
-                                    if (toRemove.isNotEmpty()) {
-                                        val batch =
-                                            erasedAnnotationsFromStroke.getOrPut(
-                                                pageIndex
-                                            ) { mutableListOf() }
-                                        batch.addAll(toRemove)
-
-                                        val newList = existing - toRemove.toSet()
-                                        allAnnotations =
-                                            allAnnotations + (pageIndex to newList)
-                                    }
+                                    surfaceState.eraseInk(
+                                        pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                                    )
                                 } else {
                                     if (currentIsHighlighter && currentSnapEnabled) {
                                         val startPoint = drawingState.currentAnnotation?.points?.firstOrNull()
@@ -8543,30 +8527,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                             emptyList(),
                                             "draw_end"
                                         )
-                                        undoStack.add(
-                                            HistoryAction.Add(
-                                                pageIdx, finalAnnotation
-                                            )
-                                        )
+                                        undoStack.addAll(pdfInkHistoryFor(finalAnnotation, drawingState.handDrawnStroke))
                                         redoStack.clear()
                                     }
 
-                                    if (erasedAnnotationsFromStroke.isNotEmpty()) {
-                                        val removalMap =
-                                            erasedAnnotationsFromStroke.mapValues {
-                                                it.value.toList()
-                                            }
-                                        persistInkAnnotationsNow(
-                                            allAnnotations,
-                                            removalMap.values.flatten(),
-                                            "erase_end"
-                                        )
-                                        undoStack.add(
-                                            HistoryAction.Remove(removalMap)
-                                        )
-                                        redoStack.clear()
-                                        erasedAnnotationsFromStroke.clear()
-                                    }
+                                    surfaceState.finishErasing()
                                 },
                                 onOcrModelDownloading = {
                                     isOcrModelDownloading = true
@@ -10724,6 +10689,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         redoStack.add(action)
                                     }
 
+                                    is HistoryAction.Erase -> {
+                                        allAnnotations = action.erasure.undo(allAnnotations)
+                                        redoStack.add(action)
+                                    }
+
                                     is HistoryAction.Remove -> {
                                         var currentAllAnnotations = allAnnotations
                                         action.items.forEach { (pageIndex, annotations) ->
@@ -10795,6 +10765,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                         allAnnotations =
                                             allAnnotations + (pageIndex to newForPage)
 
+                                        undoStack.add(action)
+                                    }
+
+                                    is HistoryAction.Erase -> {
+                                        allAnnotations = action.erasure.redo(allAnnotations)
                                         undoStack.add(action)
                                     }
 
@@ -12706,26 +12681,9 @@ private fun PdfViewerPaginationPage(
                         currentStrokeWidthState,
                         currentEraserStrokeWidthState
                     )
-                    val aspectRatio = pageAspectRatios.getOrElse(pageIndex) { 1f }
-                    val existing = allAnnotations[pageIndex] ?: emptyList()
-                    val toRemove = existing.filter {
-                        isAnnotationHit(it, point, lastEraserPoint, aspectRatio, eraserStrokeWidth)
-                    }
-                    lastEraserPoint = point
-                    if (toRemove.isNotEmpty()) {
-                        val batch =
-                            erasedAnnotationsFromStroke.getOrPut(
-                                pageIndex
-                            ) {
-                                mutableListOf()
-                            }
-                        batch.addAll(toRemove)
-
-                        val newList =
-                            existing - toRemove.toSet()
-                        allAnnotations =
-                            allAnnotations + (pageIndex to newList)
-                    }
+                    surfaceState.eraseInk(
+                        pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                    )
                 } else {
                     if (currentIsHighlighterState && currentSnapEnabledState) {
                         val startPoint = drawingState.currentAnnotation?.points?.firstOrNull()
@@ -12747,33 +12705,15 @@ private fun PdfViewerPaginationPage(
                     val effectiveTool = if (isEraserOverride) InkType.ERASER else currentSelectedTool
                     if (effectiveTool == InkType.TEXT || effectiveTool == InkType.SELECT) {
                     } else if (effectiveTool == InkType.ERASER) {
-                        drawingState.onEraserStrokeStart()
-                        lastEraserPoint = point
-                        erasedAnnotationsFromStroke.clear()
+                        surfaceState.startErasing()
                         val eraserStrokeWidth = resolveEraserStrokeWidth(
                             isEraserOverride,
                             currentStrokeWidthState,
                             currentEraserStrokeWidthState
                         )
-                        val aspectRatio = pageAspectRatios.getOrElse(pageIndex) { 1f }
-                        val existing = allAnnotations[pageIndex] ?: emptyList()
-                        val toRemove = existing.filter {
-                            isAnnotationHit(it, point, lastEraserPoint, aspectRatio, eraserStrokeWidth)
-                        }
-                        if (toRemove.isNotEmpty()) {
-                            val batch =
-                                erasedAnnotationsFromStroke.getOrPut(
-                                    pageIndex
-                                ) {
-                                    mutableListOf()
-                                }
-                            batch.addAll(toRemove)
-
-                            val newList =
-                                existing - toRemove.toSet()
-                            allAnnotations =
-                                allAnnotations + (pageIndex to newList)
-                        }
+                        surfaceState.eraseInk(
+                            pageIndex, point, eraserStrokeWidth, pageAspectRatios.getOrElse(pageIndex) { 1f }
+                        )
                     } else {
                         val pointWithTime = point.copy(
                             timestamp = System.currentTimeMillis()
@@ -12987,30 +12927,11 @@ private fun PdfViewerPaginationPage(
                     emptyList(),
                     "draw_end"
                 )
-                undoStack.add(
-                    HistoryAction.Add(
-                        pageIdx, finalAnnotation
-                    )
-                )
+                undoStack.addAll(pdfInkHistoryFor(finalAnnotation, drawingState.handDrawnStroke))
                 redoStack.clear()
             }
 
-            if (erasedAnnotationsFromStroke.isNotEmpty()) {
-                val removalMap =
-                    erasedAnnotationsFromStroke.mapValues {
-                        it.value.toList()
-                    }
-                persistInkAnnotationsNow(
-                    allAnnotations,
-                    removalMap.values.flatten(),
-                    "erase_end"
-                )
-                undoStack.add(
-                    HistoryAction.Remove(removalMap)
-                )
-                redoStack.clear()
-                erasedAnnotationsFromStroke.clear()
-            }
+            surfaceState.finishErasing()
         },
         onOcrModelDownloading = {
             isOcrModelDownloading = true

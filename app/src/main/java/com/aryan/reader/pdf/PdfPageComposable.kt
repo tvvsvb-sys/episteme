@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -379,7 +381,7 @@ internal fun resolvePdfPageZoomResetViewport(
     pageViewport: Pair<Dp, Dp>,
 ): Pair<Dp, Dp> = stableHostViewport ?: pageViewport
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalComposeUiApi::class)
 @Suppress("unused")
 @Composable
 internal fun PdfPageComposable(
@@ -584,6 +586,7 @@ internal fun PdfPageComposable(
     val latestOffset by rememberUpdatedState(offset)
 
     var eraserPosition by remember { mutableStateOf<Offset?>(null) }
+    val stylusAxes = remember { PdfStylusAxes() }
 
     val isPdfPage = virtualPage == null || virtualPage is VirtualPage.PdfPage
     val pdfPageIndex = (virtualPage as? VirtualPage.PdfPage)?.pdfIndex ?: pageIndex
@@ -3617,6 +3620,8 @@ internal fun PdfPageComposable(
                     }
                 }
             }
+            // Outside the ink detector, so it has read an event before the detector handles it.
+            .motionEventSpy(stylusAxes::record)
             .pointerInput(
                 isEditMode,
                 isVerticalScroll,
@@ -3638,7 +3643,7 @@ internal fun PdfPageComposable(
                 var strokePointerId: PointerId? = null
                 var strokeIsPen = false
 
-                fun toPagePoint(screenOffset: Offset, timestamp: Long): PdfPoint? {
+                fun toPagePoint(sample: SharedPdfInkSample, eventTimeOrigin: Long): PdfPoint? {
                     val widthPx = latestBitmapWidthPx
                     val heightPx = latestBitmapHeightPx
                     if (widthPx <= 0 || heightPx <= 0) return null
@@ -3647,11 +3652,14 @@ internal fun PdfPageComposable(
                     // drawn with the new camera while a captured lambda would
                     // still map through the old one. The detector must not be
                     // restarted here, or a stroke in flight loses its tail.
-                    val contentPos = latestScreenToContentCoordinates(screenOffset)
+                    val contentPos = latestScreenToContentCoordinates(sample.position)
                     return PdfPoint(
                         x = (contentPos.x / widthPx).coerceIn(0f, 1f),
                         y = (contentPos.y / heightPx).coerceIn(0f, 1f),
-                        timestamp = timestamp
+                        timestamp = eventTimeOrigin + sample.eventTimeMillis,
+                        pressure = sample.pressure,
+                        tilt = sample.tilt,
+                        orientation = sample.orientation
                     )
                 }
 
@@ -3722,15 +3730,22 @@ internal fun PdfPageComposable(
                             uptimeMillis = down.uptimeMillis
                         )
 
+                        // The pressure Compose has for the landing itself, for when a wait
+                        // in between made the spy move on to later events.
+                        val start = stylusAxes.sample(startPos, down.uptimeMillis, isPen).let {
+                            if (isPen && it.pressure < 0f) it.copy(pressure = down.pressure) else it
+                        }
+                        val shapeHold = PdfShapeHold(startPos, down.uptimeMillis, this.density)
+
                         fun feedSample(sample: SharedPdfInkSample) {
                             if (selectedTool == InkType.ERASER || isEraserOverride) {
                                 eraserPosition = sample.position
                             }
                             if (!strokeInFlight) return
-                            val point = toPagePoint(
-                                sample.position,
-                                eventTimeOrigin + sample.eventTimeMillis
-                            ) ?: return
+                            drawingState?.onStrokeMove(
+                                sample.position.x, sample.position.y, sample.eventTimeMillis
+                            )
+                            val point = toPagePoint(sample, eventTimeOrigin) ?: return
                             onDraw(point, isEraserOverride)
                         }
 
@@ -3741,7 +3756,7 @@ internal fun PdfPageComposable(
                         // A pen on the page means ink, so there is no slop to wait
                         // for: dots and strokes shorter than the slop are kept too.
                         if (isPen) {
-                            toPagePoint(startPos, eventTimeOrigin + down.uptimeMillis)?.let {
+                            toPagePoint(start, eventTimeOrigin)?.let {
                                 onDrawStart(it, isEraserOverride)
                                 dragStarted = true
                                 strokeInFlight = true
@@ -3750,9 +3765,21 @@ internal fun PdfPageComposable(
                         }
 
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPdfInkEvent(shapeHold)
+                            if (event == null) {
+                                val shapeTarget = drawingState.takeUnless { isEraserOverride }
+                                shapeHold.onRested(
+                                    shapeTarget,
+                                    latestBitmapWidthPx.toFloat() / latestBitmapHeightPx,
+                                    coroutineScope
+                                )
+                                continue
+                            }
                             val change = event.changes.firstOrNull {
                                 it.id == dragPointerId
+                            }
+                            event.changes.firstOrNull()?.let {
+                                shapeHold.onEvent(it.uptimeMillis, change?.position)
                             }
 
                             // Only a finger stroke can turn into something else: a
@@ -3788,7 +3815,7 @@ internal fun PdfPageComposable(
                             if (change == null || !change.pressed) {
                                 change?.consume()
                                 if (!dragStarted) {
-                                    toPagePoint(startPos, eventTimeOrigin + down.uptimeMillis)?.let {
+                                    toPagePoint(start, eventTimeOrigin)?.let {
                                         onDrawStart(it, isEraserOverride)
                                         onDrawEnd()
                                     }
@@ -3814,6 +3841,18 @@ internal fun PdfPageComposable(
                                 return@awaitEachPdfInkDown
                             }
 
+                            // The stroke is a shape now, which moving on resizes.
+                            if (drawingState?.heldShape != null) {
+                                if (shapeHold.resizesShape(change.position)) {
+                                    toPagePoint(
+                                        SharedPdfInkSample(change.position, change.uptimeMillis),
+                                        eventTimeOrigin
+                                    )?.let(drawingState::resizeShape)
+                                }
+                                change.consume()
+                                continue
+                            }
+
                             // Shared parity (SharedMobilePdfRendering): the barrel
                             // button is re-read every event, so pressing it
                             // mid-stroke switches to the eraser instead of
@@ -3831,11 +3870,12 @@ internal fun PdfPageComposable(
                             // two of them is drawn as a chord.
                             val samples = sharedPdfInkSamplesForChange(
                                 historical = change.historical.map {
-                                    SharedPdfInkSample(it.position, it.uptimeMillis)
+                                    stylusAxes.sample(it.position, it.uptimeMillis, isPen)
                                 },
-                                current = SharedPdfInkSample(
+                                current = stylusAxes.sample(
                                     change.position,
-                                    change.uptimeMillis
+                                    change.uptimeMillis,
+                                    isPen
                                 ),
                                 lastEmittedPosition = lastEmittedPosition,
                                 minDistancePx = SHARED_PDF_INK_MIN_SAMPLE_DISTANCE_PX
@@ -3854,10 +3894,7 @@ internal fun PdfPageComposable(
                                 // down, then replay everything it travelled
                                 // through so the entry curve is not a chord.
                                 dragStarted = true
-                                val startPoint = toPagePoint(
-                                    startPos,
-                                    eventTimeOrigin + down.uptimeMillis
-                                )
+                                val startPoint = toPagePoint(start, eventTimeOrigin)
                                 if (startPoint == null) {
                                     strokeInFlight = false
                                     isDrawingStroke = false
