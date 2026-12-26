@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.shared.ReaderTheme
+import com.aryan.reader.shared.readerTextureIdForPage
+import com.aryan.reader.shared.withTextureForPage
 import kotlin.math.max
 import kotlin.math.min
 
@@ -104,7 +106,7 @@ fun SharedReaderThemeBuilder(
             ) {
                 Box(Modifier.fillMaxSize()) {
                     if (isTexturedMode && textureId != null) {
-                        texturePreview(textureId.orEmpty(), globalTextureAlpha, Modifier.fillMaxSize())
+                        texturePreview(readerTextureIdForPage(textureId, backgroundColor.luminance() < 0.5f).orEmpty(), globalTextureAlpha, Modifier.fillMaxSize())
                     }
                     Column(Modifier.padding(16.dp).fillMaxWidth()) {
                         Text(labels.previewQuote, color = textColor, style = MaterialTheme.typography.titleMedium)
@@ -166,7 +168,7 @@ fun SharedReaderThemeBuilder(
                             isDark = backgroundColor.luminance() < 0.5f,
                             textureId = if (isTexturedMode) textureId else null,
                             isCustom = true,
-                        ),
+                        ).withTextureForPage(),
                     )
                 },
             ) {

@@ -69,6 +69,26 @@ import com.aryan.reader.shared.generated.resources.ep_naturalwhite
 import com.aryan.reader.shared.generated.resources.grey_wash_wall
 import com.aryan.reader.shared.generated.resources.light_veneer
 import com.aryan.reader.shared.generated.resources.retina_wood
+import com.aryan.reader.shared.generated.resources.paper_cold_press
+import com.aryan.reader.shared.generated.resources.paper_cold_press_dark
+import com.aryan.reader.shared.generated.resources.paper_cotton
+import com.aryan.reader.shared.generated.resources.paper_cotton_dark
+import com.aryan.reader.shared.generated.resources.paper_fine_tooth
+import com.aryan.reader.shared.generated.resources.paper_fine_tooth_dark
+import com.aryan.reader.shared.generated.resources.paper_handmade
+import com.aryan.reader.shared.generated.resources.paper_handmade_dark
+import com.aryan.reader.shared.generated.resources.paper_kraft
+import com.aryan.reader.shared.generated.resources.paper_kraft_dark
+import com.aryan.reader.shared.generated.resources.paper_laid
+import com.aryan.reader.shared.generated.resources.paper_laid_dark
+import com.aryan.reader.shared.generated.resources.paper_linen
+import com.aryan.reader.shared.generated.resources.paper_linen_dark
+import com.aryan.reader.shared.generated.resources.paper_matte
+import com.aryan.reader.shared.generated.resources.paper_matte_dark
+import com.aryan.reader.shared.generated.resources.paper_recycled
+import com.aryan.reader.shared.generated.resources.paper_recycled_dark
+import com.aryan.reader.shared.generated.resources.paper_vellum
+import com.aryan.reader.shared.generated.resources.paper_vellum_dark
 import com.aryan.reader.shared.generated.resources.retro_intro
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -153,6 +173,26 @@ internal fun sharedMobileEpubTextureBitmap(textureId: String?): ImageBitmap? {
         ReaderTexture.GREY_WASH.id -> Res.drawable.grey_wash_wall
         ReaderTexture.CLASSY_FABRIC.id -> Res.drawable.classy_fabric
         ReaderTexture.RETRO_INTRO.id -> Res.drawable.retro_intro
+        "paper_vellum" -> Res.drawable.paper_vellum
+        "paper_vellum_dark" -> Res.drawable.paper_vellum_dark
+        "paper_fine_tooth" -> Res.drawable.paper_fine_tooth
+        "paper_fine_tooth_dark" -> Res.drawable.paper_fine_tooth_dark
+        "paper_matte" -> Res.drawable.paper_matte
+        "paper_matte_dark" -> Res.drawable.paper_matte_dark
+        "paper_recycled" -> Res.drawable.paper_recycled
+        "paper_recycled_dark" -> Res.drawable.paper_recycled_dark
+        "paper_cold_press" -> Res.drawable.paper_cold_press
+        "paper_cold_press_dark" -> Res.drawable.paper_cold_press_dark
+        "paper_cotton" -> Res.drawable.paper_cotton
+        "paper_cotton_dark" -> Res.drawable.paper_cotton_dark
+        "paper_laid" -> Res.drawable.paper_laid
+        "paper_laid_dark" -> Res.drawable.paper_laid_dark
+        "paper_linen" -> Res.drawable.paper_linen
+        "paper_linen_dark" -> Res.drawable.paper_linen_dark
+        "paper_kraft" -> Res.drawable.paper_kraft
+        "paper_kraft_dark" -> Res.drawable.paper_kraft_dark
+        "paper_handmade" -> Res.drawable.paper_handmade
+        "paper_handmade_dark" -> Res.drawable.paper_handmade_dark
         else -> null
     }
     return resource?.let { imageResource(it) }

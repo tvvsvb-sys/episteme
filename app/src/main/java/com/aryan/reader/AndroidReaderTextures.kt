@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.aryan.reader.shared.BuiltInReaderThemes
 import com.aryan.reader.shared.ReaderTextureFilePrefix
 import com.aryan.reader.shared.normalizeReaderTextureExtension
+import com.aryan.reader.shared.readerTextureAssetPath
+import com.aryan.reader.shared.readerTextureForId
 import com.aryan.reader.shared.readerTextureDisplayName as sharedReaderTextureDisplayName
 import com.aryan.reader.shared.readerTextureMimeTypeForExtension
 import timber.log.Timber
@@ -126,11 +128,12 @@ fun loadReaderTextureBitmap(context: Context, textureId: String?): ImageBitmap? 
                 maxDimension = MAX_READER_TEXTURE_DIMENSION_PX
             )
         } else {
-            val texture = ReaderTexture.entries.find { it.id == textureId } ?: return null
+            val texture = readerTextureForId(textureId) ?: return null
+            val assetPath = readerTextureAssetPath(textureId) ?: return null
             val resourceId = texture.androidTextureResourceId()
             when {
                 resourceId != null -> BitmapFactory.decodeResource(context.resources, resourceId)
-                else -> context.assets.open(texture.assetPath).use(BitmapFactory::decodeStream)
+                else -> context.assets.open(assetPath).use(BitmapFactory::decodeStream)
             }
         }
         val safeBitmap = bitmap?.scaledToCanvasLimit(
@@ -172,7 +175,8 @@ fun getReaderTextureDataUri(context: Context, textureId: String?): String? {
                 bitmap.recycle()
             }
         } else {
-            val texture = ReaderTexture.entries.find { it.id == textureId } ?: return null
+            val texture = readerTextureForId(textureId) ?: return null
+            val assetPath = readerTextureAssetPath(textureId) ?: return null
             val resourceId = texture.androidTextureResourceId()
             when {
                 resourceId != null -> {
@@ -183,8 +187,8 @@ fun getReaderTextureDataUri(context: Context, textureId: String?): String? {
                     }
                 }
                 else -> {
-                    mimeType = readerTextureMimeTypeForExtension(texture.assetPath.substringAfterLast('.', "png"))
-                    context.assets.open(texture.assetPath).use { it.readBytes() }
+                    mimeType = readerTextureMimeTypeForExtension(assetPath.substringAfterLast('.', "png"))
+                    context.assets.open(assetPath).use { it.readBytes() }
                 }
             }
         } ?: return null

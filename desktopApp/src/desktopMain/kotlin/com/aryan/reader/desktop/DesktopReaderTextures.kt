@@ -2,9 +2,9 @@ package com.aryan.reader.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import com.aryan.reader.shared.ReaderTexture
 import com.aryan.reader.shared.ReaderTextureFilePrefix
 import com.aryan.reader.shared.ReaderTextureImportExtensions
+import com.aryan.reader.shared.readerTextureAssetPath
 import com.aryan.reader.shared.readerTextureMimeTypeForExtension
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -70,13 +70,13 @@ internal object DesktopReaderTextures {
             if (textureId.startsWith(ReaderTextureFilePrefix)) {
                 File(textureId.removePrefix(ReaderTextureFilePrefix)).takeIf { it.isFile }?.readBytes()
             } else {
-                val texture = ReaderTexture.entries.firstOrNull { it.id == textureId } ?: return@getOrPut null
+                val assetPath = readerTextureAssetPath(textureId) ?: return@getOrPut null
                 val classLoader = Thread.currentThread().contextClassLoader ?: DesktopReaderTextures::class.java.classLoader
                 classLoader
-                    ?.getResourceAsStream(texture.assetPath)
+                    ?.getResourceAsStream(assetPath)
                     ?.use { it.readBytes() }
                     ?: DesktopReaderTextures::class.java.classLoader
-                        ?.getResourceAsStream(texture.assetPath)
+                        ?.getResourceAsStream(assetPath)
                         ?.use { it.readBytes() }
             }
         }
@@ -86,8 +86,7 @@ internal object DesktopReaderTextures {
         if (textureId.startsWith(ReaderTextureFilePrefix)) {
             return File(textureId.removePrefix(ReaderTextureFilePrefix)).extension
         }
-        return ReaderTexture.entries.firstOrNull { it.id == textureId }
-            ?.assetPath
+        return readerTextureAssetPath(textureId)
             ?.substringAfterLast('.', "png")
             ?: "png"
     }
