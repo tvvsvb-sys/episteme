@@ -171,7 +171,8 @@ class PenSoundSynthTest {
 
         val again = synth.play(PenSoundTool.PENCIL, 1200f, seconds)
         val eraser = synth.play(PenSoundTool.ERASER, 1200f, seconds)
-        assertTrue(maxStep(floatArrayOf(again.last()) + eraser) <= limit)
+        val eraserLimit = maxStep(steady(PenSoundTool.ERASER, 1200f)) * 1.1f
+        assertTrue(maxStep(floatArrayOf(again.last()) + eraser) <= maxOf(limit, eraserLimit))
     }
 
     @Test

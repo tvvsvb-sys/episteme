@@ -46,6 +46,10 @@ class PenSoundRenderer(
             heardTaps = taps
             if (audible) synth.tap(tool)
         }
-        synth.render(out, frames, tool, if (audible) tracker.speedAt(nowNanos) else 0f, volume, tracker.heading)
+        if (audible) {
+            synth.render(out, frames, tool, tracker.speedAt(nowNanos), volume, tracker.heading)
+        } else {
+            synth.render(out, frames, tool, 0f, 0f)
+        }
     }
 }

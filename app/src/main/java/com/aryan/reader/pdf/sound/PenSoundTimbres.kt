@@ -136,7 +136,7 @@ private fun pencilCandidate(variant: PenSoundVariant): PenTimbre = when (variant
     // Softer lead: darker, grain between A and B.
     PenSoundVariant.C -> PenTimbre(
         level = 0.1161f, bodyHz = 637f, bodyMix = 0.405f,
-        scratchLowHz = 3940f, scratchHighHz = 8310f, scratchQ = 0.735f,
+        scratchLowHz = 2400f, scratchHighHz = 5600f, scratchQ = 0.735f,
         grainDepth = 0.378f, grainsPerDp = 0.15f, grainSeconds = 0.00181f,
         tapHz = 1500f, tapLevel = 0.024f, tapSeconds = 0.007f,
         grainRiseSeconds = 0.00066f, airHz = 9020f, airMix = 0.0876f, hushHz = 9370f,
