@@ -19,37 +19,58 @@
  */
 package com.aryan.reader.pdf.sound
 
-/** Audio-thread side: polls a [PenStrokeTracker] and renders what it finds. No Android types. */
+import java.util.concurrent.atomic.AtomicIntegerArray
+
+/** One-shot requests from the UI thread to the audio thread, without locks or allocation. */
+class PenSoundRequests {
+    private val counts = AtomicIntegerArray(PenSoundEffect.entries.size)
+
+    fun add(effect: PenSoundEffect) {
+        counts.incrementAndGet(effect.ordinal)
+    }
+
+    internal fun count(effect: PenSoundEffect): Int = counts.get(effect.ordinal)
+}
+
+/** Audio-thread side: polls the stroke and the one-shot requests and renders what it finds. No Android types. */
 class PenSoundRenderer(
     private val tracker: PenStrokeTracker,
+    private val requests: PenSoundRequests,
     sampleRate: Int,
     private val synth: PenSoundSynth = PenSoundSynth(sampleRate)
 ) {
-    private var heardTaps = tracker.tapCount
+    private val effects = PenSoundEffect.entries.toTypedArray()
+    private val heardEffects = IntArray(effects.size) { requests.count(effects[it]) }
+    private var heardStrokes = tracker.strokeCount
 
     val isSilent: Boolean get() = synth.isSilent
 
-    /** True when the nib landed since the last [render]. */
-    val hasNewTap: Boolean get() = tracker.tapCount != heardTaps
+    /** True when a stroke or one-shot has started since the last [render] or [skipNew]. */
+    val hasNew: Boolean
+        get() {
+            if (tracker.strokeCount != heardStrokes) return true
+            for (i in effects.indices) if (requests.count(effects[i]) != heardEffects[i]) return true
+            return false
+        }
 
-    /** Forgets landings that happened while nothing could be heard. */
-    fun skipTaps() {
-        heardTaps = tracker.tapCount
+    /** Forgets what started while nothing could be heard. */
+    fun skipNew() {
+        heardStrokes = tracker.strokeCount
+        for (i in effects.indices) heardEffects[i] = requests.count(effects[i])
     }
 
-    fun render(out: FloatArray, frames: Int, nowNanos: Long, volume: Float) {
+    fun render(out: FloatArray, frames: Int, nowNanos: Long, volume: Float, roughness: Float = 1f) {
         // Muted: let the current sound die, but let nothing new in under its fade.
         val audible = volume > 0f
-        val taps = tracker.tapCount
-        val tool = tracker.tool
-        if (taps != heardTaps) {
-            heardTaps = taps
-            if (audible) synth.tap(tool)
+        heardStrokes = tracker.strokeCount
+        for (i in effects.indices) {
+            val count = requests.count(effects[i])
+            if (count != heardEffects[i]) {
+                heardEffects[i] = count
+                if (audible) synth.play(effects[i])
+            }
         }
-        if (audible) {
-            synth.render(out, frames, tool, tracker.speedAt(nowNanos), volume, tracker.heading)
-        } else {
-            synth.render(out, frames, tool, 0f, 0f)
-        }
+        val speed = if (audible) tracker.speedAt(nowNanos) else 0f
+        synth.render(out, frames, tracker.tool, speed, volume, roughness)
     }
 }

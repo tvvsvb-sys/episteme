@@ -21,38 +21,17 @@ package com.aryan.reader.pdf.sound
 
 import kotlin.math.sqrt
 
-/** Speed below this is hand tremor or digitiser jitter, not writing. */
-private const val REST_SPEED_DP = 8f
+/** Smaller movements are saved up rather than measured: digitiser jitter, not writing. */
+private const val MIN_MOVE_DP = 0.35f
 
-/** Speed at which the sound stops getting louder; a brisk stroke on a tablet. */
-private const val FULL_SPEED_DP = 1500f
+/** Stands in for the time between two samples that carry the same whole millisecond. */
+private const val DEFAULT_INTERVAL_MS = 8L
 
-private const val SPEED_SMOOTHING_MS = 18f
-
-/** Samples closer than this are merged: event times are whole milliseconds. */
-private const val MIN_SPEED_INTERVAL_MS = 4L
-
-/** Longer than the gap between two delivered event batches, short enough to hear as "stopped". */
-private const val REST_TIMEOUT_NANOS = 60_000_000L
+/** Without a sample for this long the pen is resting. */
+private const val REST_TIMEOUT_NANOS = 45_000_000L
 
 /** A page-edge split ends and restarts the stroke in the same input event. */
 private const val SPLIT_WINDOW_NANOS = 8_000_000L
-
-private fun speedFraction(speedDp: Float): Float =
-    if (speedDp > REST_SPEED_DP) {
-        ((speedDp - REST_SPEED_DP) / (FULL_SPEED_DP - REST_SPEED_DP)).coerceAtMost(1f)
-    } else {
-        0f
-    }
-
-/** Amplitude 0..1 for a stroke speed in dp per second. */
-fun penSoundLoudness(speedDp: Float): Float {
-    val fraction = speedFraction(speedDp)
-    return sqrt(fraction) * (0.3f + 0.7f * sqrt(fraction))
-}
-
-/** Tone 0 (dull) .. 1 (bright) for a stroke speed in dp per second. */
-fun penSoundBrightness(speedDp: Float): Float = sqrt(speedFraction(speedDp))
 
 /**
  * Turns pointer samples into the one speed value the audio thread needs.
@@ -66,12 +45,12 @@ class PenStrokeTracker(density: Float) {
     private val pxPerDp = if (density.isFinite() && density > 0f) density else 1f
 
     @Volatile
-    var tool: PenSoundTool = PenSoundTool.PEN
+    var tool: PenSoundTool = PenSoundTool.BALLPOINT
         private set
 
-    /** Rises by one each time the nib lands. */
+    /** Rises by one with each new stroke. */
     @Volatile
-    var tapCount: Int = 0
+    var strokeCount: Int = 0
         private set
 
     @Volatile
@@ -79,11 +58,6 @@ class PenStrokeTracker(density: Float) {
 
     @Volatile
     private var speedDp = 0f
-
-    /** Smoothed direction of travel: -1 is up and left, 1 is down and right. Safe from any thread. */
-    @Volatile
-    var heading = 0f
-        private set
 
     @Volatile
     private var lastMotionNanos = 0L
@@ -94,12 +68,10 @@ class PenStrokeTracker(density: Float) {
     private var hasSample = false
     private var lastX = 0f
     private var lastY = 0f
-    private var pendingDistance = 0f
-    private var pendingAdvance = 0f
-    private var measuredFromMillis = 0L
+    private var lastMillis = 0L
 
     /**
-     * The nib landed. A call that directly follows [end], or that arrives while
+     * A new stroke. A call that directly follows [end], or that arrives while
      * the pen is still moving, continues the same stroke (page edge, barrel
      * button eraser) and only updates the tool.
      */
@@ -112,13 +84,10 @@ class PenStrokeTracker(density: Float) {
         this.tool = tool
         if (!continues) {
             speedDp = 0f
-            heading = 0f
             hasSample = false
-            pendingDistance = 0f
-            pendingAdvance = 0f
             lastMotionNanos = nowNanos
             @Suppress("NonAtomicVolatileUpdate") // Only the UI thread writes it.
-            tapCount++
+            strokeCount++
         }
         active = true
     }
@@ -126,27 +95,17 @@ class PenStrokeTracker(density: Float) {
     /** One pointer sample, in screen pixels, with its event time. */
     fun move(xPx: Float, yPx: Float, eventTimeMillis: Long, nowNanos: Long) {
         if (!active || !xPx.isFinite() || !yPx.isFinite()) return
-        if (!hasSample || eventTimeMillis < measuredFromMillis) {
-            hasSample = true
-            pendingDistance = 0f
-            pendingAdvance = 0f
-            measuredFromMillis = eventTimeMillis
-        } else {
+        if (hasSample && eventTimeMillis >= lastMillis) {
             val dx = xPx - lastX
             val dy = yPx - lastY
-            pendingDistance += sqrt(dx * dx + dy * dy) / pxPerDp
-            pendingAdvance += (0.8f * dx + 0.6f * dy) / pxPerDp
-            val elapsed = eventTimeMillis - measuredFromMillis
-            if (elapsed >= MIN_SPEED_INTERVAL_MS) {
-                val measured = pendingDistance * 1000f / elapsed
-                val weight = elapsed / (elapsed + SPEED_SMOOTHING_MS)
-                speedDp += (measured - speedDp) * weight
-                if (pendingDistance > 0f) heading += (pendingAdvance / pendingDistance - heading) * weight
-                pendingDistance = 0f
-                pendingAdvance = 0f
-                measuredFromMillis = eventTimeMillis
-            }
+            val distance = sqrt(dx * dx + dy * dy) / pxPerDp
+            if (distance < MIN_MOVE_DP) return
+            val elapsed = (eventTimeMillis - lastMillis).takeIf { it > 0L } ?: DEFAULT_INTERVAL_MS
+            // Left unsmoothed: the synthesiser glides towards every new value anyway.
+            speedDp = distance * 1000f / elapsed
         }
+        hasSample = true
+        lastMillis = eventTimeMillis
         lastX = xPx
         lastY = yPx
         lastMotionNanos = nowNanos

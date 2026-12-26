@@ -20,181 +20,155 @@
 package com.aryan.reader.pdf.sound
 
 import kotlin.math.PI
-import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.sqrt
-import kotlin.math.tan
+import kotlin.math.pow
+import kotlin.math.sin
 
-/** Filter tuning is refreshed this often; everything audible in between is ramped per sample. */
-private const val CONTROL_FRAMES = 32
+/** Overall level of the design at its normal volume. */
+internal const val DESIGN_GAIN = 0.16f
 
-/** Below this (-100 dB) a decaying level is treated as finished and becomes exact silence. */
+/** The volume setting that plays at [DESIGN_GAIN]; the rest of the slider is room to go louder. */
+internal const val DESIGN_VOLUME = 0.5f
+
+/** A stroke this fast (dp per second) is as loud and bright as it gets. */
+private const val FULL_SPEED_DP = 1_600f
+
+/** The noise is made, and its speed is defined, at this rate whatever the device plays at. */
+private const val NOISE_RATE = 48_000
+private const val NOISE_SECONDS = 2
+
+private const val PITCH_SECONDS = 0.03f
+private const val RATE_SECONDS = 0.04f
+private const val LEVEL_SECONDS = 0.022f
+private const val QUIET_SECONDS = 0.035f
+private const val VOLUME_SECONDS = 0.010f
+
+/** Filters are retuned this often; pitch moves far too slowly to need more. */
+private const val CONTROL_FRAMES = 16
+
+/** Below this (-100 dB) a fading level becomes exact silence. */
 private const val SILENCE = 1e-5f
 
-private const val ATTACK_SECONDS = 0.007f
-private const val RELEASE_SECONDS = 0.014f
-private const val TONE_SECONDS = 0.020f
-private const val VOLUME_SECONDS = 0.010f
-private const val TAP_RISE_SECONDS = 0.0012f
+/** One-shots that may overlap; quick page turns do. */
+private const val EFFECT_VOICES = 4
+private const val EFFECT_Q = 0.8f
 
-/** White noise: xorshift32 with a multiply, because neighbouring raw xorshift values are related. */
-internal class NoiseSource(seed: Int) {
+/** Stroke speed in dp per second as 0..1. */
+internal fun penSoundSpeed(speedDp: Float): Float =
+    if (speedDp > 0f) (speedDp / FULL_SPEED_DP).coerceAtMost(1f) else 0f
+
+/** Two seconds of noise whose level wanders, which is what makes it scrape instead of hiss. */
+internal fun penSoundNoise(random: () -> Float): FloatArray {
+    var level = 0f
+    var target = 0f
+    return FloatArray(NOISE_RATE * NOISE_SECONDS) { i ->
+        if (i % 90 == 0) target = 0.45f + random() * 0.55f
+        level += (target - level) * 0.02f
+        (random() * 2f - 1f) * level
+    }
+}
+
+/** Uniform in 0..1. Xorshift32 with a multiply, because neighbouring raw values are related. */
+private class NoiseSource(seed: Int) {
     private var state = if (seed != 0) seed else 1
 
-    /** Uniform in [-1, 1]. */
     fun next(): Float {
         var x = state
         x = x xor (x shl 13)
         x = x xor (x ushr 17)
         x = x xor (x shl 5)
         state = x
-        return (x * -0x61c88647) * (1f / 2_147_483_648f)
+        return ((x * -0x61c88647) ushr 8) * (1f / 16_777_216f)
     }
 }
 
-/** Band-pass (trapezoidal state-variable, stable while retuned) with unit output level for white noise. */
-private class NoiseBand(private val sampleRate: Float) {
-    private var a1 = 0f
-    private var a2 = 0f
-    private var a3 = 0f
-    private var k = 1f
-    private var inputGain = 0f
-    private var state1 = 0f
-    private var state2 = 0f
-    private var band = 0f
+/** The Web Audio band-pass: 0 dB at the centre whatever the Q. */
+private class BandPass(private val sampleRate: Float) {
+    private var b0 = 0.0
+    private var a1 = 0.0
+    private var a2 = 0.0
+    private var x1 = 0.0
+    private var x2 = 0.0
+    private var y1 = 0.0
+    private var y2 = 0.0
 
     fun tune(hz: Float, q: Float) {
-        val safeHz = hz.coerceAtMost(sampleRate * 0.4f)
-        val g = tan(PI.toFloat() * safeHz / sampleRate)
-        k = 1f / q
-        a1 = 1f / (1f + g * (g + k))
-        a2 = g * a1
-        a3 = g * a2
-        // Uniform noise has variance 1/3, spread evenly up to Nyquist. Scaling the
-        // input keeps the output continuous when the tuning moves.
-        inputGain = sqrt(3f * sampleRate * q / (PI.toFloat() * safeHz))
+        val w = 2.0 * PI * hz.coerceAtMost(sampleRate * 0.45f) / sampleRate
+        val alpha = sin(w) / (2.0 * q)
+        val a0 = 1.0 + alpha
+        b0 = alpha / a0
+        a1 = -2.0 * cos(w) / a0
+        a2 = (1.0 - alpha) / a0
     }
 
-    fun next(noise: Float): Float {
-        step(noise)
-        return k * band
-    }
-
-    private fun step(noise: Float) {
-        val v3 = noise * inputGain - state2
-        val v1 = a1 * state1 + a2 * v3
-        val v2 = state2 + a2 * state1 + a3 * v3
-        state1 = 2f * v1 - state1
-        state2 = 2f * v2 - state2
-        band = v1
-    }
-}
-
-/** Gentle 12 dB per octave low-pass that takes the hiss off a soft tip. */
-private class SoftEdge(private val sampleRate: Float) {
-    private var coefficient = 0f
-    private var first = 0f
-    private var second = 0f
-
-    fun tune(hz: Float) {
-        coefficient = 1f - exp(-2f * PI.toFloat() * hz / sampleRate)
+    fun clear() {
+        x1 = 0.0
+        x2 = 0.0
+        y1 = 0.0
+        y2 = 0.0
     }
 
     fun next(input: Float): Float {
-        first += (input - first) * coefficient
-        second += (first - second) * coefficient
-        return second
+        val y = b0 * (input - x2) - a1 * y1 - a2 * y2
+        x2 = x1
+        x1 = input.toDouble()
+        y2 = y1
+        y1 = y
+        return y.toFloat()
     }
 }
 
 /**
- * Pen-on-paper sound from filtered noise. Pure arithmetic: no Android types and
- * no allocation after construction. Not thread safe; the audio thread owns it.
+ * Pen-on-paper sound: looped noise whose pitch, playback speed and level follow
+ * the pen. Pure arithmetic: no Android types and no allocation after
+ * construction. Not thread safe; the audio thread owns it.
  */
-class PenSoundSynth internal constructor(
-    sampleRate: Int,
-    seed: Int,
-    recordingFor: (PenSoundTool) -> PaperRecording? = { null },
-    timbreFor: (PenSoundTool) -> PenTimbre
-) {
+class PenSoundSynth internal constructor(sampleRate: Int, private val noise: FloatArray, seed: Int) {
 
-    /** @param variant plays that version of every tool; null plays the chosen one. */
-    constructor(sampleRate: Int, seed: Int = 0x5EED, variant: PenSoundVariant? = null) :
-        this(sampleRate, seed, timbreFor = { tool -> penTimbre(tool, variant ?: chosenVariant(tool)) })
+    constructor(sampleRate: Int, seed: Int = 0x5EED) :
+        this(sampleRate, NoiseSource(seed).let { source -> penSoundNoise(source::next) }, seed)
 
     private val rate = sampleRate.coerceAtLeast(8_000).toFloat()
-    private val timbres = Array(PenSoundTool.entries.size) { timbreFor(PenSoundTool.entries[it]) }
+    private val noiseStep = NOISE_RATE / rate
+    private val chance = NoiseSource(seed.inv())
 
-    private val body = NoiseBand(rate)
-    private val scratch = NoiseBand(rate)
-    private val air = NoiseBand(rate)
-    private val hush = SoftEdge(rate)
-
-    /** Real recordings replace the noise bands for the tools that have one. */
-    private val recordings = Array(PenSoundTool.entries.size) { index ->
-        recordingFor(PenSoundTool.entries[index])?.let { RecordingGrains(it, rate, NoiseSource(seed + index)) }
-    }
-    private var recording: RecordingGrains? = null
-    private val tapBand = NoiseBand(rate)
-
-    private val attack = smoothing(ATTACK_SECONDS)
-    private val release = smoothing(RELEASE_SECONDS)
-    private val toneStep = smoothing(TONE_SECONDS)
+    private val pitchStep = smoothing(PITCH_SECONDS)
+    private val rateStep = smoothing(RATE_SECONDS)
+    private val levelStep = smoothing(LEVEL_SECONDS)
+    private val quietStep = smoothing(QUIET_SECONDS)
     private val volumeStep = smoothing(VOLUME_SECONDS)
-    private val driftStep = smoothing(0.05f)
-    private val tapRiseFrames = (TAP_RISE_SECONDS * rate).toInt().coerceAtLeast(1)
 
-    // Each source repeats only after 2^32 draws, hours of sound: no loop to notice.
-    // Grain timing has its own source, or every grain would drag in the same few noise values.
-    private val friction = NoiseSource(seed)
-    private val chance = NoiseSource(seed.inv() * 31)
-    private val breath = NoiseSource(seed * 17 + 5)
+    private val filter = BandPass(rate)
+    private val effects = Array(EFFECT_VOICES) { EffectVoice() }
 
-    private var timbre = timbres[PenSoundTool.PEN.ordinal]
-    private var framesToControl = 0
-    private var levelStage = 0f
+    // The starting pitch and speed only shape the first few milliseconds of the first stroke.
+    private var position = 0.0
+    private var pitch = 350f
+    private var pitchTarget = 350f
+    private var playback = 1f
+    private var playbackTarget = 1f
+    private var q = 1f
     private var level = 0f
-    private var speed = 0f
-    private var direction = 0f
-    private var airLevel = 0f
-    private var brightness = 0f
     private var volume = 0f
+    private var framesToControl = 0
 
-    private var grainImpulse = 0f
-    private var grain = 0f
-    private var grainRise = 0f
-    private var grainDecay = 0f
-    private var grainChance = 0f
-    private var grainSize = 0f
-    private var drift = 1f
-    private var driftTarget = 1f
-
-    private var tapLevel = 0f
-    private var tapDecay = 0f
-    private var tapRise = 0f
-    private var tapRiseLeft = 0
-
-    /** True when the next frames are exactly zero unless the pen moves or lands. */
+    /** True when the next frames are exactly zero unless the pen moves or an effect starts. */
     var isSilent: Boolean = true
         private set
 
     private fun smoothing(seconds: Float): Float = 1f - exp(-1f / (seconds * rate))
 
-    /** The nib lands. Safe while an earlier tap is still ringing. */
-    fun tap(tool: PenSoundTool) {
-        val landing = timbres[tool.ordinal]
-        tapBand.tune(landing.tapHz, 1f)
-        tapDecay = 1f - smoothing(landing.tapSeconds)
-        // No two landings are equally hard.
-        val peak = landing.tapLevel * (1f + 0.2f * chance.next())
-        tapRise = (peak - tapLevel) / tapRiseFrames
-        tapRiseLeft = tapRiseFrames
+    /** Starts a one-shot; dropped if too many are already sounding. */
+    fun play(effect: PenSoundEffect) {
+        val voice = effects.firstOrNull { !it.isPlaying } ?: return
+        voice.start(effect, (chance.next() * NOISE_RATE).toInt())
         isSilent = false
     }
 
     /**
-     * Writes [frames] mono samples in [-1, 1] for a pen moving at [speedDp] dp per second.
-     * [heading] runs from -1 (up and left) to 1 (down and right); some tips rub differently each way.
+     * Writes [frames] mono samples in [-1, 1] for a pen moving at [speedDp] dp
+     * per second over paper of the given [roughness].
      */
     fun render(
         out: FloatArray,
@@ -202,123 +176,102 @@ class PenSoundSynth internal constructor(
         tool: PenSoundTool,
         speedDp: Float,
         volume: Float,
-        heading: Float = 0f
+        roughness: Float = 1f
     ) {
         val volumeTarget = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 0f
-        val wanted = timbres[tool.ordinal]
-        val loudness = penSoundLoudness(speedDp)
-        val speedTarget = if (loudness > 0f) speedDp.coerceAtMost(3_000f) else 0f
-        val headingTarget = if (heading.isFinite()) heading.coerceIn(-1f, 1f) else 0f
-
-        if (isSilent || (level == 0f && tapLevel == 0f && tapRiseLeft == 0)) {
-            // Nothing is sounding, so nothing can click: take the new values as they are.
+        val speed = if (volumeTarget > 0f) penSoundSpeed(speedDp) else 0f
+        val moving = speed > 0f
+        if (isSilent) {
+            // Nothing is sounding, so nothing can click: take the volume as it is.
             this.volume = volumeTarget
-            if (volumeTarget == 0f || (loudness == 0f && tapRiseLeft == 0)) {
+            if (!moving) {
                 out.fill(0f, 0, frames)
-                tapRiseLeft = 0
-                isSilent = true
                 return
             }
-            timbre = wanted
-            recording = recordings[tool.ordinal]
-            speed = speedTarget
-            direction = headingTarget
-            framesToControl = 0
-            isSilent = false
         }
+        if (moving) {
+            pitchTarget = tool.centreHz * (0.75f + speed * 0.7f)
+            playbackTarget = 0.7f + speed * 0.6f
+            q = tool.q
+        }
+        val rough = if (roughness.isFinite()) roughness.coerceIn(0f, 2f) else 1f
+        val levelTarget = if (moving) tool.level * speed.pow(0.65f) * rough else 0f
+        val step = if (moving) levelStep else quietStep
 
         for (i in 0 until frames) {
-            // Another tool's timbre may only come in once this one has faded out.
-            if (timbre !== wanted && level < 0.003f) {
-                timbre = wanted
-                recording = recordings[tool.ordinal]
-                framesToControl = 0
-            }
             if (framesToControl == 0) {
                 framesToControl = CONTROL_FRAMES
-                control()
+                filter.tune(pitch, q)
             }
             framesToControl--
-
+            pitch += (pitchTarget - pitch) * pitchStep
+            playback += (playbackTarget - playback) * rateStep
+            level += (levelTarget - level) * step
             this.volume += (volumeTarget - this.volume) * volumeStep
-            speed += (speedTarget - speed) * toneStep
-            direction += (headingTarget - direction) * toneStep
-            val levelTarget = if (timbre === wanted) loudness * timbre.level else 0f
-            val step = if (levelTarget > levelStage) attack else release
-            levelStage += (levelTarget - levelStage) * step
-            level += (levelStage - level) * step
-            if (levelTarget == 0f && level < SILENCE && levelStage < SILENCE) {
-                level = 0f
-                levelStage = 0f
-            }
 
-            var sample = 0f
-            if (level > 0f) sample = rubbing() * level * (1f + timbre.directionSwing * direction)
-            if (tapRiseLeft > 0 || tapLevel > 0f) sample += landing()
-
-            sample *= this.volume
-            out[i] = sample / sqrt(1f + sample * sample)
+            var sample = filter.next(noiseAt(position)) * level
+            position = advance(position, playback)
+            for (voice in effects) if (voice.isPlaying) sample += voice.next()
+            out[i] = (sample * this.volume * (DESIGN_GAIN / DESIGN_VOLUME)).coerceIn(-1f, 1f)
         }
 
+        if (!moving && level < SILENCE) {
+            level = 0f
+            // They would have settled during the silence.
+            pitch = pitchTarget
+            playback = playbackTarget
+        }
         if (volumeTarget == 0f && this.volume < SILENCE) {
             level = 0f
-            levelStage = 0f
-            tapLevel = 0f
-            tapRiseLeft = 0
+            for (voice in effects) voice.stop()
         }
-        isSilent = level == 0f && levelStage == 0f && tapLevel == 0f && tapRiseLeft == 0
+        isSilent = level == 0f && effects.none { it.isPlaying }
     }
 
-    private fun control() {
-        brightness = penSoundBrightness(speed)
-        val lean = 1f + 0.5f * timbre.directionSwing * direction
-        body.tune(timbre.bodyHz * (1f + 0.3f * brightness), 0.7f)
-        scratch.tune(
-            (timbre.scratchLowHz + (timbre.scratchHighHz - timbre.scratchLowHz) * brightness) * lean,
-            timbre.scratchQ
-        )
-        if (timbre.airMix > 0f) {
-            air.tune(timbre.airHz, 0.7f)
-            // Slow strokes lose their top first.
-            airLevel = timbre.airMix * brightness
-        }
-        if (timbre.hushHz > 0f) hush.tune(timbre.hushHz)
-        val grainsPerSecond = (timbre.grainsPerDp * speed).coerceIn(25f, 1_200f)
-        grainChance = grainsPerSecond / rate
-        grainRise = smoothing(timbre.grainRiseSeconds)
-        grainDecay = 1f - smoothing(timbre.grainSeconds)
-        // Keeps the average at one whatever the rate; the cap stops a rare grain from popping.
-        grainSize = (1f / (grainsPerSecond * timbre.grainSeconds)).coerceAtMost(5f)
-        // A hand never presses evenly: the contact wanders a few times a second.
-        val driftChance = timbre.contactChangesPerSecond * CONTROL_FRAMES / rate
-        if (abs(chance.next()) < driftChance) driftTarget = 1f + timbre.contactDepth * chance.next()
+    private fun noiseAt(at: Double): Float {
+        val index = at.toInt()
+        val a = noise[index]
+        val b = noise[if (index + 1 == noise.size) 0 else index + 1]
+        return a + (b - a) * (at - index).toFloat()
     }
 
-    private fun rubbing(): Float {
-        recording?.let { return it.next(brightness) }
-        val hit = (chance.next() + 1f) * 0.5f
-        grainImpulse *= grainDecay
-        // `hit / grainChance` is itself uniform in 0..1 once a grain is struck.
-        if (hit < grainChance) grainImpulse += 2f * grainSize * hit / grainChance
-        grain += (grainImpulse - grain) * grainRise
-        drift += (driftTarget - drift) * driftStep
-
-        var rub = body.next(friction.next()) * timbre.bodyMix + scratch.next(friction.next()) * (1f - timbre.bodyMix)
-        if (timbre.airMix > 0f) rub += air.next(breath.next()) * airLevel
-        // Piled-up grains bend over instead of cracking.
-        val texture = 1.6f * grain / (1f + 0.6f * grain)
-        val sound = rub * (1f - timbre.grainDepth + timbre.grainDepth * texture) * drift
-        return if (timbre.hushHz > 0f) hush.next(sound) else sound
+    private fun advance(at: Double, speed: Float): Double {
+        val next = at + noiseStep * speed
+        return if (next >= noise.size) next - noise.size else next
     }
 
-    private fun landing(): Float {
-        if (tapRiseLeft > 0) {
-            tapRiseLeft--
-            tapLevel += tapRise
-        } else {
-            tapLevel *= tapDecay
-            if (tapLevel < SILENCE) tapLevel = 0f
+    private inner class EffectVoice {
+        private val sweep = BandPass(rate)
+        private var effect = PenSoundEffect.PAGE_TURN
+        private var at = 0.0
+        private var age = 0
+        private var length = 0
+
+        val isPlaying: Boolean get() = age < length
+
+        fun start(effect: PenSoundEffect, from: Int) {
+            this.effect = effect
+            at = from.toDouble()
+            age = 0
+            length = (effect.seconds * rate).toInt()
+            sweep.clear()
         }
-        return tapBand.next(friction.next()) * tapLevel
+
+        fun stop() {
+            length = 0
+        }
+
+        fun next(): Float {
+            val progress = age.toFloat() / length
+            if (age % CONTROL_FRAMES == 0) {
+                sweep.tune(effect.fromHz * (effect.toHz / effect.fromHz).pow(progress), EFFECT_Q)
+            }
+            // Up over the first three tenths, then away.
+            val shape = if (progress < 0.3f) progress / 0.3f else (1f - progress) / 0.7f
+            val sample = sweep.next(noiseAt(at)) * effect.level * shape
+            at = advance(at, 1f)
+            age++
+            return sample
+        }
     }
 }

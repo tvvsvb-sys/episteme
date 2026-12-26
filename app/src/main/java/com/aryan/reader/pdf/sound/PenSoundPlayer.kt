@@ -45,12 +45,16 @@ private const val MAX_FAILURES = 3
  * thread that sleeps while nobody writes. Any audio failure makes the player
  * silent and is never thrown to the caller.
  *
+ * Media volume is not silenced by the ringer, so the ringer mode is checked here:
+ * at every stroke and one-shot, and about once a second in between.
+ *
  * No audio focus is requested, so music and text-to-speech carry on untouched.
  */
 class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     private val audioManager =
         context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val tracker = PenStrokeTracker(context.resources.displayMetrics.density)
+    private val requests = PenSoundRequests()
 
     /** On/off setting. May change at any time, including mid-stroke. */
     @Volatile
@@ -59,6 +63,10 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     /** Volume setting, 0..1. May change at any time, including mid-stroke. */
     @Volatile
     var volume: Float = volume
+
+    /** From [penSoundRoughness]; set it when the page's paper changes. */
+    @Volatile
+    var roughness: Float = 1f
 
     @Volatile
     private var paused = false
@@ -76,9 +84,19 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
 
     /** The nib landed with [tool]. Tools without a sound are ignored. */
     fun strokeStart(tool: InkType) {
-        val sound = tool.penSoundTool() ?: return
+        strokeStart(tool.penSoundTool() ?: return)
+    }
+
+    fun strokeStart(tool: PenSoundTool) {
         if (!canPlay) return
-        tracker.start(sound, System.nanoTime())
+        tracker.start(tool, System.nanoTime())
+        LockSupport.unpark(thread)
+    }
+
+    /** Plays a one-shot, such as a page turn. */
+    fun play(effect: PenSoundEffect) {
+        if (!canPlay) return
+        requests.add(effect)
         LockSupport.unpark(thread)
     }
 
@@ -116,21 +134,21 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     private fun runAudio() {
         try {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val sampleRate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_SYSTEM)
+            val sampleRate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)
                 .takeIf { it in 8_000..192_000 } ?: 48_000
-            val renderer = PenSoundRenderer(tracker, sampleRate)
+            val renderer = PenSoundRenderer(tracker, requests, sampleRate)
             val block = FloatArray(burstFrames(sampleRate))
             var failures = 0
             while (!released && failures < MAX_FAILURES) {
-                if (!renderer.hasNewTap) {
+                if (!renderer.hasNew) {
                     LockSupport.park(this)
                 } else if (!canPlay || !ringerAllowsSound()) {
-                    renderer.skipTaps()
+                    renderer.skipNew()
                 } else if (playUntilIdle(renderer, block, sampleRate)) {
                     failures = 0
                 } else {
                     failures++
-                    renderer.skipTaps()
+                    renderer.skipNew()
                 }
             }
         } catch (e: Exception) {
@@ -138,7 +156,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         }
     }
 
-    /** Owns one [AudioTrack] from first landing to release. Returns false if the device failed. */
+    /** Owns one [AudioTrack] from first sound to release. Returns false if the device failed. */
     private fun playUntilIdle(renderer: PenSoundRenderer, block: FloatArray, sampleRate: Int): Boolean {
         var track: AudioTrack? = null
         try {
@@ -147,10 +165,15 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             var underruns = track.underrunCount
             var quietFrames = 0
             var muted = false
+            var framesToRingerCheck = 0
             while (true) {
-                if (renderer.hasNewTap) muted = !ringerAllowsSound()
+                framesToRingerCheck -= block.size
+                if (renderer.hasNew || framesToRingerCheck <= 0) {
+                    muted = !ringerAllowsSound()
+                    framesToRingerCheck = sampleRate
+                }
                 val closing = muted || !canPlay
-                renderer.render(block, block.size, System.nanoTime(), if (closing) 0f else volume)
+                renderer.render(block, block.size, System.nanoTime(), if (closing) 0f else volume, roughness)
 
                 val written = track.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING)
                 if (written < block.size) {
@@ -186,9 +209,9 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         )
         val track = AudioTrack.Builder()
             .setAudioAttributes(
-                // Follows the system-sounds volume, like the touch sounds it resembles.
+                // Follows the media volume, as the approved design did in the browser.
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             )
