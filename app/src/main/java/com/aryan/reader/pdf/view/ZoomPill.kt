@@ -54,17 +54,30 @@ import com.aryan.reader.pdf.writing.softClick
 import com.aryan.reader.ui.theme.EpistemeDesign
 import com.aryan.reader.ui.theme.EpistemeMotion
 
+/** What the pill has to show. The bar at the top has a lock of its own, so then the pill leaves it out. */
+internal data class ZoomPillParts(val lock: Boolean, val percent: Boolean, val leave: Boolean) {
+    val isEmpty: Boolean get() = !lock && !percent && !leave
+}
+
+internal fun zoomPillParts(isLocked: Boolean, percent: Int, isFullScreen: Boolean, hasTopBar: Boolean) = ZoomPillParts(
+    lock = !hasTopBar && (isFullScreen || isLocked || percent != 100),
+    percent = !isLocked && percent != 100,
+    leave = isFullScreen,
+)
+
 /**
- * The zoom lock and the zoom, shown while the page is zoomed or locked. Tapping the percentage
- * fits the page. While the pen writes it fades and lets the pen write under it.
+ * One small pill for the zoom lock, the zoom and the way out of full screen. Tapping the zoom fits
+ * the page. While the pen writes the pill fades and lets the pen write under it.
  */
 @Composable
 internal fun ZoomPill(
+    parts: ZoomPillParts,
     isLocked: Boolean,
     percent: Int,
     isWriting: Boolean,
     onToggleLock: () -> Unit,
     onFit: () -> Unit,
+    onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     EpistemeDesign {
@@ -75,47 +88,58 @@ internal fun ZoomPill(
             motion.eased(if (isWriting) EpistemeMotion.WritingFadeMillis else EpistemeMotion.WritingReturnMillis),
             label = "writing",
         )
-        val fill by animateColorAsState(
-            if (isLocked) colors.accent else colors.accent.copy(alpha = 0f), motion.eased(EpistemeMotion.PressMillis), label = "lock",
-        )
         AnimatedVisibility(
-            visible = isLocked || percent != 100,
+            visible = !parts.isEmpty,
             modifier = modifier.graphicsLayer { this.alpha = alpha },
             enter = fadeIn(motion.eased(EpistemeMotion.WritingReturnMillis)),
             exit = fadeOut(motion.eased(EpistemeMotion.PopoverCloseMillis)),
         ) {
-            val lockLabel = stringResource(if (isLocked) R.string.reader_unlock_zoom else R.string.reader_lock_zoom)
-            val fitLabel = stringResource(R.string.reader_fit_page)
             Row(
-                Modifier.testTag("ZoomPill").blockTouches(!isWriting).height(30.dp).floatingPanel(15.dp) { it.panel }.padding(2.dp),
+                Modifier.testTag("ZoomPill").blockTouches(!isWriting).height(34.dp).floatingPanel(17.dp) { it.panel }.padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .semantics { contentDescription = lockLabel }
-                        .then(if (isWriting) Modifier else Modifier.softClick(13.dp, onClick = onToggleLock))
-                        .background(fill, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WritingIconImage(
+                if (parts.lock) {
+                    PillButton(
                         if (isLocked) WritingIcon.LOCKED else WritingIcon.UNLOCKED,
-                        Modifier.size(14.dp),
-                        if (isLocked) colors.onAccent else colors.ink,
+                        if (isLocked) R.string.reader_unlock_zoom else R.string.reader_lock_zoom,
+                        isWriting, isOn = isLocked, onToggleLock,
                     )
                 }
-                Box(
-                    Modifier
-                        .defaultMinSize(minWidth = 40.dp, minHeight = 26.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = fitLabel
-                            stateDescription = "$percent%"
-                        }
-                        .then(if (isWriting) Modifier else Modifier.softClick(13.dp, onClick = onFit))
-                        .padding(start = 4.dp, end = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) { WritingText("$percent%", style = EpistemeDesign.type.label.copy(fontSize = 12.sp), maxLines = 1) }
+                if (parts.percent) {
+                    val fitLabel = stringResource(R.string.reader_fit_page)
+                    Box(
+                        Modifier
+                            .defaultMinSize(minWidth = 40.dp, minHeight = 30.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = fitLabel
+                                stateDescription = "$percent%"
+                            }
+                            .then(if (isWriting) Modifier else Modifier.softClick(15.dp, onClick = onFit))
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { WritingText("$percent%", style = EpistemeDesign.type.label.copy(fontSize = 12.sp), maxLines = 1) }
+                }
+                if (parts.leave) {
+                    PillButton(WritingIcon.LEAVE_FULL_SCREEN, R.string.reader_leave_full_screen, isWriting, isOn = false, onLeave)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun PillButton(icon: WritingIcon, label: Int, isWriting: Boolean, isOn: Boolean, onClick: () -> Unit) {
+    val colors = EpistemeDesign.colors
+    val description = stringResource(label)
+    val fill by animateColorAsState(
+        if (isOn) colors.accent else colors.accent.copy(alpha = 0f), EpistemeDesign.motion.eased(EpistemeMotion.PressMillis), label = "on",
+    )
+    Box(
+        Modifier
+            .size(30.dp)
+            .semantics { contentDescription = description }
+            .then(if (isWriting) Modifier else Modifier.softClick(15.dp, onClick = onClick))
+            .background(fill, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { WritingIconImage(icon, Modifier.size(15.dp), if (isOn) colors.onAccent else colors.ink) }
 }

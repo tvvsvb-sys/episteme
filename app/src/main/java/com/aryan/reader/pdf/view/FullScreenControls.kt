@@ -43,18 +43,14 @@ import com.aryan.reader.pdf.writing.softClick
 import com.aryan.reader.ui.theme.EpistemeDesign
 import com.aryan.reader.ui.theme.EpistemeMotion
 
-/** What stays in full screen besides the pen button: the way back, and faint arrows at the sides. */
+/** Faint page arrows at the sides in full screen; the way back is in [ZoomPill]. */
 @Composable
-internal fun FullScreenControls(isWriting: Boolean, hasPageArrows: Boolean, onLeave: () -> Unit, onTurn: (Int) -> Unit) {
+internal fun FullScreenControls(isWriting: Boolean, hasPageArrows: Boolean, onTurn: (Int) -> Unit) {
     EpistemeDesign {
         val alpha by animateFloatAsState(
             if (isWriting) EpistemeMotion.WritingAlpha else 1f, EpistemeDesign.motion.eased(EpistemeMotion.WritingReturnMillis), label = "writing",
         )
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
-            RoundControl(
-                WritingIcon.LEAVE_FULL_SCREEN, R.string.reader_leave_full_screen, isWriting, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp),
-                size = 36, onClick = onLeave,
-            )
             if (hasPageArrows) {
                 val arrow = Modifier.offset(y = maxHeight * 0.6f).graphicsLayer { this.alpha = 0.7f }
                 RoundControl(WritingIcon.PAGE_LEFT, R.string.reader_previous_page, isWriting, Modifier.align(Alignment.TopStart).padding(start = 4.dp).then(arrow)) { onTurn(-1) }

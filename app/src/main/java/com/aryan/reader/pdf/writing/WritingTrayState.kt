@@ -94,6 +94,10 @@ internal class WritingTrayState {
     var isAside: Boolean by mutableStateOf(false)
         internal set
 
+    /** Where the folded tray was dragged to. */
+    var penSpot: PenSpot? by mutableStateOf(null)
+    internal var onPenSpot: (PenSpot) -> Unit = {}
+
     /** The pen that shares the tray's free place. */
     internal var guest: InkType? by mutableStateOf(null)
 

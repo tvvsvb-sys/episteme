@@ -102,6 +102,7 @@ private const val DIVIDER = 1.5f
 private const val PEN_BUTTON = 56f
 private const val SMALL_PEN_BUTTON = 36f
 private const val PEN_BUTTON_GAP = 14f
+private const val PEN_EDGE_GAP = 6f
 private const val PANEL_MARGIN = 8f
 
 /** Leaves the raised pen in sight. */
@@ -353,9 +354,57 @@ private fun sideContent(space: TraySpace, tools: List<InkType>, favouriteCount: 
     return TrayContent(Size(108f, y + 6f), slots, dividers)
 }
 
-/** The round button the tray folds into. */
-internal fun penButtonBounds(space: TraySpace, edge: TrayEdge): Rect {
+/** A place along the edge of the screen: [along] runs from 0 to 1, left to right or top to bottom. */
+@Immutable
+internal data class PenSpot(val side: TrayEdge, val along: Float) {
+    fun toId(): String = "${side.name}:$along"
+
+    companion object {
+        fun fromId(id: String?): PenSpot? {
+            val parts = id?.split(':') ?: return null
+            val side = TrayEdge.entries.firstOrNull { it.name == parts[0] } ?: return null
+            val along = parts.getOrNull(1)?.toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            return PenSpot(side, along.coerceIn(0f, 1f))
+        }
+    }
+}
+
+/** Where the centre of the pen button can be. */
+private fun penTrack(space: TraySpace): Rect {
+    val inset = space.penButton / 2f + PEN_EDGE_GAP
+    return Rect(
+        inset, space.top + inset,
+        (space.width - inset).coerceAtLeast(inset + 1f), (space.height - space.bottom - inset).coerceAtLeast(space.top + inset + 1f),
+    )
+}
+
+/** The place on the edge nearest to [point]. */
+internal fun penSpotAt(point: Offset, space: TraySpace): PenSpot {
+    val track = penTrack(space)
+    val side = mapOf(
+        TrayEdge.LEFT to point.x - track.left, TrayEdge.RIGHT to track.right - point.x,
+        TrayEdge.TOP to point.y - track.top, TrayEdge.BOTTOM to track.bottom - point.y,
+    ).minBy { it.value }.key
+    val along = if (side.isSide) (point.y - track.top) / track.height else (point.x - track.left) / track.width
+    return PenSpot(side, along.coerceIn(0f, 1f))
+}
+
+private fun penSpotCenter(spot: PenSpot, space: TraySpace): Offset {
+    val track = penTrack(space)
+    val x = track.left + track.width * spot.along
+    val y = track.top + track.height * spot.along
+    return when (spot.side) {
+        TrayEdge.LEFT -> Offset(track.left, y)
+        TrayEdge.RIGHT -> Offset(track.right, y)
+        TrayEdge.TOP -> Offset(x, track.top)
+        TrayEdge.BOTTOM -> Offset(x, track.bottom)
+    }
+}
+
+/** The round button the tray folds into: where the reader put it, else in the corner of the tray's [edge]. */
+internal fun penButtonBounds(space: TraySpace, edge: TrayEdge, spot: PenSpot? = null): Rect {
     val size = space.penButton
+    if (spot != null) return Rect(penSpotCenter(spot, space) - Offset(size / 2f, size / 2f), Size(size, size))
     val left = if (edge == TrayEdge.LEFT) PEN_BUTTON_GAP else space.width - size - PEN_BUTTON_GAP
     val top = if (edge == TrayEdge.TOP) {
         space.top + PEN_BUTTON_GAP

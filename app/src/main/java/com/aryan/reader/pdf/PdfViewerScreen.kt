@@ -343,6 +343,7 @@ import com.aryan.reader.pdf.pictures.PagePictures
 import com.aryan.reader.pdf.pictures.pageKey
 import com.aryan.reader.pdf.view.FullScreenControls
 import com.aryan.reader.pdf.view.ZoomPill
+import com.aryan.reader.pdf.view.zoomPillParts
 import com.aryan.reader.pdf.writing.WritingPanel
 import com.aryan.reader.shared.pdf.SharedPagePaper
 import com.aryan.reader.savePdfRightToLeftPagination
@@ -7195,6 +7196,8 @@ private class PdfViewerSurfaceState {
 
     /** A choice made in an earlier session counts as well. */
     fun recallFingerWriting(context: Context) {
+        tray.penSpot = loadPenSpot(context)
+        tray.onPenSpot = { savePenSpot(context, it) }
         penInputPolicy.isFingerWritingChosen = isFingerWritingChosen(context)
     }
 
@@ -10025,7 +10028,6 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
         FullScreenControls(
             isWriting = surfaceState.tray.isWriting,
             hasPageArrows = surfaceState.displayMode.value == DisplayMode.PAGINATION,
-            onLeave = { surfaceState.showFullScreen(false) },
             onTurn = surfaceState::turnHeldPage,
         )
         androidx.activity.compose.BackHandler { surfaceState.showFullScreen(false) }
@@ -10347,18 +10349,27 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
 
     // It would lie on top of the Paper panel.
     if (!surfaceState.isPaperPanelOpen && !surfaceState.isLayoutPanelOpen) {
+        val isFullScreen = surfaceState.isFullScreen
+        val isTrayFoldedOnTop = surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP && surfaceState.tray.penSpot == null
         ZoomPill(
+            parts = zoomPillParts(
+                isLocked = surfaceState.isScrollLocked.value,
+                percent = zoomIndicatorPercentage,
+                isFullScreen = isFullScreen,
+                hasTopBar = showStandardBars && surfaceState.isTopToolbarEnabled.value,
+            ),
             isLocked = surfaceState.isScrollLocked.value,
             percent = zoomIndicatorPercentage,
             isWriting = surfaceState.tray.isWriting,
             onToggleLock = surfaceState::toggleZoomLock,
             onFit = surfaceState::fitPage,
+            onLeave = { surfaceState.showFullScreen(false) },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(
-                    top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
+                    top = if (isFullScreen) 8.dp else pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
                     // Beside the pen button when that is folded into the same corner.
-                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 62.dp else 12.dp,
+                    end = if (isTrayFoldedOnTop && !isFullScreen) 62.dp else 10.dp,
                 ),
         )
     }

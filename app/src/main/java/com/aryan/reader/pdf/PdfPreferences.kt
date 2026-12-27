@@ -11,6 +11,7 @@ import com.aryan.reader.R
 import com.aryan.reader.epubreader.SystemUiMode
 import com.aryan.reader.pdf.pages.initialBookThemeId
 import com.aryan.reader.pdf.view.loadPageViewChosen
+import com.aryan.reader.pdf.writing.PenSpot
 import com.aryan.reader.pdf.view.savePageViewChosen
 import com.aryan.reader.shared.BuiltInPdfReaderThemes
 import com.aryan.reader.shared.HighlightStyle
@@ -555,6 +556,15 @@ internal fun loadStylusOnlyMode(context: Context): Boolean {
     // The pen writes and fingers read, unless the reader chose otherwise.
     return prefs.getBoolean(STYLUS_ONLY_MODE_KEY, true)
 }
+
+private const val PEN_SPOT_KEY = "pdf_pen_button_spot"
+
+/** Where the reader put the folded pen button, or null for its usual corner. */
+internal fun loadPenSpot(context: Context): PenSpot? =
+    PenSpot.fromId(context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE).getString(PEN_SPOT_KEY, null))
+
+internal fun savePenSpot(context: Context, spot: PenSpot) =
+    context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE).edit { putString(PEN_SPOT_KEY, spot.toId()) }
 
 /** True once the reader switched it on, rather than because no pen was found. */
 internal fun isFingerWritingChosen(context: Context): Boolean {

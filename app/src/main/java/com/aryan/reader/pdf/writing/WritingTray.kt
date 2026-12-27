@@ -30,6 +30,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -115,7 +121,7 @@ internal fun WritingTray(
                 TrayBody(model, actions, state, space, geometry, glide, shyness, fold)
             }
             if (fold.isButtonVisible.value) {
-                PenButton(model, actions, state, penButtonBounds(space, geometry.edge), shyness, fold)
+                PenButton(model, actions, state, space, penButtonBounds(space, geometry.edge, state.penSpot), shyness, fold)
             }
             WritingPanels(model, actions, state, geometry, space)
         }
@@ -145,7 +151,7 @@ private fun rememberTrayGlide(geometry: TrayGeometry, space: TraySpace): TrayGli
 private fun TrackOccupiedArea(state: WritingTrayState, geometry: TrayGeometry, space: TraySpace, isFolded: Boolean) {
     val density = LocalDensity.current.density
     SideEffect {
-        state.occupied = if (isFolded) penButtonBounds(space, geometry.edge) else geometry.bounds
+        state.occupied = if (isFolded) penButtonBounds(space, geometry.edge, state.penSpot) else geometry.bounds
         state.isNear = { pen, area -> isNearTray(pen / density, area) }
     }
 }
@@ -213,7 +219,7 @@ private fun TrayBody(
 ) {
     val colors = EpistemeDesign.colors
     val area = geometry.bounds.inflate(TRAY_BLEED)
-    val penButton = penButtonBounds(space, geometry.edge)
+    val penButton = penButtonBounds(space, geometry.edge, state.penSpot)
     val takesTouch = !model.isFolded && !state.isAside
     Layout(
         content = {
@@ -495,6 +501,7 @@ private fun PenButton(
     model: WritingTrayModel,
     actions: WritingTrayActions,
     state: WritingTrayState,
+    space: TraySpace,
     bounds: Rect,
     shyness: Shyness,
     fold: Fold,
@@ -503,6 +510,18 @@ private fun PenButton(
     val description = stringResource(R.string.writing_tray_show)
     val art = PenArtColors(model.look.color.copy(alpha = 1f), bandLineWidth(model.tool, model.look), colors)
     val takesTouch = model.isFolded && !state.isAside
+    val density = LocalDensity.current.density
+    val haptics = LocalHapticFeedback.current
+    val currentSpace by rememberUpdatedState(space)
+    // The button moves under the finger, so the finger is followed in the area that stands still.
+    val area = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val button = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    fun follow(position: Offset) {
+        val still = area[0]?.takeIf { it.isAttached } ?: return
+        val moving = button[0]?.takeIf { it.isAttached } ?: return
+        state.penSpot = penSpotAt(still.localPositionOf(moving, position) / density, currentSpace)
+    }
+    Spacer(Modifier.fillMaxSize().onGloballyPositioned { area[0] = it })
     Box(
         Modifier
             .testTag("WritingPenButton")
@@ -515,7 +534,20 @@ private fun PenButton(
         Canvas(
             Modifier
                 .size(bounds.width.dp)
+                .onGloballyPositioned { button[0] = it }
                 .semantics { contentDescription = description }
+                .then(
+                    if (!takesTouch) Modifier else Modifier.pointerInput(Unit) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onDragEnd = { state.penSpot?.let(state.onPenSpot) },
+                            onDragCancel = { state.penSpot?.let(state.onPenSpot) },
+                        ) { change, _ ->
+                            change.consume()
+                            follow(change.position)
+                        }
+                    }
+                )
                 .then(if (takesTouch) Modifier.softClick(bounds.width.dp / 2, role = Role.Button) { actions.fold(false) } else Modifier)
                 .floatingPanel(bounds.width.dp / 2) { it.panel }
                 .clip(CircleShape),
