@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aryan.reader.R
 import com.aryan.reader.pdf.writing.WritingIcon
 import com.aryan.reader.pdf.writing.WritingIconImage
@@ -85,34 +87,34 @@ internal fun ZoomPill(
             val lockLabel = stringResource(if (isLocked) R.string.reader_unlock_zoom else R.string.reader_lock_zoom)
             val fitLabel = stringResource(R.string.reader_fit_page)
             Row(
-                Modifier.testTag("ZoomPill").blockTouches(!isWriting).floatingPanel(28.dp) { it.panel }.padding(4.dp),
+                Modifier.testTag("ZoomPill").blockTouches(!isWriting).height(30.dp).floatingPanel(15.dp) { it.panel }.padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(26.dp)
                         .semantics { contentDescription = lockLabel }
-                        .then(if (isWriting) Modifier else Modifier.softClick(24.dp, onClick = onToggleLock))
+                        .then(if (isWriting) Modifier else Modifier.softClick(13.dp, onClick = onToggleLock))
                         .background(fill, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     WritingIconImage(
                         if (isLocked) WritingIcon.LOCKED else WritingIcon.UNLOCKED,
-                        Modifier.size(23.dp),
+                        Modifier.size(14.dp),
                         if (isLocked) colors.onAccent else colors.ink,
                     )
                 }
                 Box(
                     Modifier
-                        .defaultMinSize(minWidth = 60.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 40.dp, minHeight = 26.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = fitLabel
                             stateDescription = "$percent%"
                         }
-                        .then(if (isWriting) Modifier else Modifier.softClick(24.dp, onClick = onFit))
-                        .padding(start = 4.dp, end = 12.dp),
+                        .then(if (isWriting) Modifier else Modifier.softClick(13.dp, onClick = onFit))
+                        .padding(start = 4.dp, end = 8.dp),
                     contentAlignment = Alignment.Center,
-                ) { WritingText("$percent%", style = EpistemeDesign.type.heading, maxLines = 1) }
+                ) { WritingText("$percent%", style = EpistemeDesign.type.label.copy(fontSize = 12.sp), maxLines = 1) }
             }
         }
     }

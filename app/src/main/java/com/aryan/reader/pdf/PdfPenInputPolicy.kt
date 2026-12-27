@@ -60,6 +60,12 @@ internal class PdfPenInputPolicy(
     private var isPenInUse = false
 
     /**
+     * The reader switched finger writing on themselves, so it stays on next to a pen. Without that a
+     * pen seen once means that fingers are for reading. The resting hand is rejected either way.
+     */
+    var isFingerWritingChosen = false
+
+    /**
      * While true the page stays where it is: one finger never scrolls, pans, zooms or turns it, and
      * only a two-finger horizontal swipe turns the page. The pen and a drawing finger are not
      * affected. Off unless a full-screen writing mode asks for it.
@@ -229,7 +235,7 @@ internal class PdfPenInputPolicy(
 
     /** While annotating, fingers move the page instead of drawing on it. */
     fun fingersNavigate(isStylusOnlyMode: Boolean): Boolean =
-        isStylusOnlyMode || isPenInUse
+        isStylusOnlyMode || (isPenInUse && !isFingerWritingChosen)
 
     /** Whether a pointer that just went down may draw. The pen always may, even over a palm. */
     fun mayStartStroke(

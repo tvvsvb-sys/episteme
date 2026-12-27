@@ -131,6 +131,7 @@ internal fun PdfTopBar(
     onToggleTwoPages: () -> Unit,
     onFullScreen: () -> Unit,
     onAddPicture: () -> Unit,
+    onShowPageLayouts: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
     onShowBrightnessControl: () -> Unit,
@@ -495,6 +496,13 @@ internal fun PdfTopBar(
                                                         onToggleTts = onToggleTts,
                                                         onShowScreenOrientation = onShowScreenOrientation
                                                     )
+                                }
+                                if (isNote || canDeletePage) {
+                                    ReaderMenuRow(
+                                        text = { Text(stringResource(R.string.page_layout)) },
+                                        onClick = { showMoreMenu = false; onShowPageLayouts() },
+                                        leadingIcon = { ReaderBarIcon(WritingIcon.LINES, "") },
+                                    )
                                 }
                                 if (effectiveFileType == FileType.PDF) {
                                     ReaderMenuRow(

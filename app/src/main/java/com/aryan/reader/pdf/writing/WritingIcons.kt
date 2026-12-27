@@ -50,6 +50,7 @@ internal enum class WritingIcon(data: String, val width: Float = 2f) {
     CLOSE("M6 6l12 12M18 6 6 18", 2.6f),
     RESIZE("M9 19h10V9M19 19 5 5M5 13V5h8", 2.4f),
     PICTURE("M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9h.01"),
+    LINES("M5 3.500h14v17H5zM8.500 9h7M8.500 13h7M8.500 17h4"),
     MORE("M12 5.500h.01M12 12h.01M12 18.500h.01", 3.4f),
     BACK("M10.5 5 4 12l6.5 7M4.5 12H20"),
     PAGE_LEFT("M14.5 5.5 8 12l6.5 6.5"),

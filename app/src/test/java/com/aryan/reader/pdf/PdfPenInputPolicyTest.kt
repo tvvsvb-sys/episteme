@@ -183,6 +183,16 @@ class PdfPenInputPolicyTest {
     }
 
     @Test
+    fun `finger writing the reader chose stays on after the pen was used`() {
+        policy.isFingerWritingChosen = true
+        send(0L, pen(1, pressed = false))
+        send(10_000L, touch(2))
+
+        assertTrue(mayTouchDraw(2))
+        assertFalse(policy.fingersNavigate(isStylusOnlyMode = false))
+    }
+
+    @Test
     fun `once a pen was seen fingers navigate instead of drawing`() {
         send(0L, pen(1, pressed = false))
         send(10_000L, touch(2))

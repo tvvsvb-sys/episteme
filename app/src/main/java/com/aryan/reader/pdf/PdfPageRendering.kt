@@ -1261,6 +1261,19 @@ internal fun PdfPageRenderer(
                     renderedBitmap = renderedMainBitmap,
                     renderedTiles = renderedMainTiles,
                 )
+                val pageLayout = com.aryan.reader.pdf.pages.LocalPageLayouts.current?.of(staticData.pageKey) ?: blankPagePattern
+                if (pageLayout != null && staticData.targetWidth > 0 && staticData.targetHeight > 0) {
+                    SharedPagePatternLayer(
+                        spec = pageLayout,
+                        isDarkPaper = staticData.isDarkMode,
+                        pageWidthPx = staticData.targetWidth.toFloat(),
+                        pageHeightPx = staticData.targetHeight.toFloat(),
+                        offsetXPx = staticData.centeringOffsetX,
+                        offsetYPx = staticData.centeringOffsetY,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
                 // Pictures lie on the paper, under highlights and ink.
                 com.aryan.reader.pdf.pictures.PagePicturesLayer(
                     page = staticData.pageKey,
@@ -1270,17 +1283,6 @@ internal fun PdfPageRenderer(
                     height = staticData.targetHeight,
                     zoom = uiScale,
                 )
-                if (blankPagePattern != null && staticData.targetWidth > 0 && staticData.targetHeight > 0) {
-                    SharedPagePatternLayer(
-                        spec = blankPagePattern,
-                        isDarkPaper = staticData.isDarkMode,
-                        pageWidthPx = staticData.targetWidth.toFloat(),
-                        pageHeightPx = staticData.targetHeight.toFloat(),
-                        offsetXPx = staticData.centeringOffsetX,
-                        offsetYPx = staticData.centeringOffsetY,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
             }
 
             // Layer 2: The Lightweight Highlights

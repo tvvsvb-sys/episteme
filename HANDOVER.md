@@ -12,7 +12,8 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 - [x] Build (`build-app.sh`), fix compile errors
 - [x] Published as writing-v1.0.62-3
 - [x] After 1.0.62-3: area around light pages is the desk colour, so dark mode is dark (`colorAroundPage`). Not compiled yet; goes into 1.0.62-4
-- [ ] Emulator check, in this order: bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
+- [x] 1.0.62-4: page layouts for notes (`pages/PageLayouts.kt`, 14 layouts taken from `redesign-pages-2`), small lock pill (30) and pen button (36), "Write with a finger" stays on after the pen was used (`isFingerWritingChosen`). Written, then built and published
+- [ ] Emulator check, in this order: page layouts and their export, finger writing after pen use, bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 
 Later: undo for pictures, lined and grid note pages, the Windows version.

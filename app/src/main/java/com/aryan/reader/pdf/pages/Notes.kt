@@ -41,6 +41,7 @@ import com.aryan.reader.pdf.loadPdfThemeId
 import com.aryan.reader.pdf.loadPdfThemeIsLocal
 import com.aryan.reader.shared.BuiltInPdfReaderThemes
 import com.aryan.reader.shared.ReaderTheme
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -91,25 +92,28 @@ private fun themeOf(context: Context, bookId: String): ReaderTheme? {
 class ExportPaper(val width: Int, val height: Int, val pixels: IntArray)
 
 /** Null when the page stays white. In books only a real paper counts, as their print is exported unchanged. */
-fun exportPaper(context: Context, bookId: String): ExportPaper? {
-    val theme = themeOf(context, bookId)?.takeIf { it.backgroundColor.isSpecified } ?: return null
-    if (!isNote(context, bookId) && !theme.isTintingPaper()) return null
-    val strength = bookTextureAlpha(theme, globalTransparency = 0f)
-    val tile = if (strength > 0f) loadReaderTextureBitmap(context, theme.textureId)?.asAndroidBitmap() else null
-    if (tile == null && theme.backgroundColor == Color.White) return null
-    val bitmap = Bitmap.createBitmap(NOTE_WIDTH, NOTE_HEIGHT, Bitmap.Config.ARGB_8888)
+fun exportPaper(context: Context, bookId: String, layout: SharedPagePatternSpec? = null): ExportPaper? {
+    val theme = themeOf(context, bookId)?.takeIf { it.backgroundColor.isSpecified && (isNote(context, bookId) || it.isTintingPaper()) }
+    val strength = if (theme == null) 0f else bookTextureAlpha(theme, globalTransparency = 0f)
+    val tile = if (theme != null && strength > 0f) loadReaderTextureBitmap(context, theme.textureId)?.asAndroidBitmap() else null
+    if (tile == null && layout == null && (theme == null || theme.backgroundColor == Color.White)) return null
+    // Thin lines need more dots than plain paper.
+    val width = if (layout == null) NOTE_WIDTH else NOTE_WIDTH * 3 / 2
+    val height = if (layout == null) NOTE_HEIGHT else NOTE_HEIGHT * 3 / 2
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    canvas.drawColor(theme.backgroundColor.toArgb())
+    canvas.drawColor((theme?.backgroundColor ?: Color.White).toArgb())
     if (tile != null) {
         val paint = Paint().apply {
             shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
             alpha = (strength * 255).toInt()
-            xfermode = PorterDuffXfermode(if (theme.isDark) PorterDuff.Mode.SCREEN else PorterDuff.Mode.MULTIPLY)
+            xfermode = PorterDuffXfermode(if (theme?.isDark == true) PorterDuff.Mode.SCREEN else PorterDuff.Mode.MULTIPLY)
         }
-        canvas.drawRect(0f, 0f, NOTE_WIDTH.toFloat(), NOTE_HEIGHT.toFloat(), paint)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
-    val pixels = IntArray(NOTE_WIDTH * NOTE_HEIGHT)
-    bitmap.getPixels(pixels, 0, NOTE_WIDTH, 0, 0, NOTE_WIDTH, NOTE_HEIGHT)
+    if (layout != null) drawLayout(context, bitmap, layout, isDarkPaper = theme?.isDark == true)
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
     bitmap.recycle()
-    return ExportPaper(NOTE_WIDTH, NOTE_HEIGHT, pixels)
+    return ExportPaper(width, height, pixels)
 }

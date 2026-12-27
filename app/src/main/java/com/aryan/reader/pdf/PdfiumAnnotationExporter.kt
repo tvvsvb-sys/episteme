@@ -36,7 +36,11 @@ import androidx.compose.ui.unit.isSpecified
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.VirtualPage
+import com.aryan.reader.pdf.pages.ExportPaper
+import com.aryan.reader.pdf.pages.exportLayout
 import com.aryan.reader.pdf.pages.exportPaper
+import com.aryan.reader.pdf.pages.loadPageLayouts
+import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 import com.aryan.reader.pdf.pages.isNote
 import com.aryan.reader.pdf.pictures.PictureStore
 import com.aryan.reader.pdf.pictures.pageKey
@@ -295,8 +299,15 @@ internal object PdfiumAnnotationExporter {
     ): List<PdfiumRasterOverlay> {
         val isWholeNote = isNote(context, bookId)
         val pages = pageSizes.indices.filter { isWholeNote || virtualPages?.getOrNull(it) is VirtualPage.BlankPage }
-        val paper = (if (pages.isEmpty()) null else exportPaper(context, bookId)) ?: return emptyList()
-        return pages.map { PdfiumRasterOverlay(it, 0f, 0f, 1f, 1f, paper.width, paper.height, paper.pixels) }
+        // Pages with the same lines share one image.
+        val layouts = loadPageLayouts(context, bookId)
+        val papers = mutableMapOf<SharedPagePatternSpec?, ExportPaper?>()
+        return pages.mapNotNull { index ->
+            val paper = papers.getOrPut(exportLayout(layouts, virtualPages?.getOrNull(index), index)) {
+                exportPaper(context, bookId, exportLayout(layouts, virtualPages?.getOrNull(index), index))
+            } ?: return@mapNotNull null
+            PdfiumRasterOverlay(index, 0f, 0f, 1f, 1f, paper.width, paper.height, paper.pixels)
+        }
     }
 
     internal fun supportsOriginalPageOrder(virtualPages: List<VirtualPage>?): Boolean {

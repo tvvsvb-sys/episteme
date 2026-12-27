@@ -556,6 +556,12 @@ internal fun loadStylusOnlyMode(context: Context): Boolean {
     return prefs.getBoolean(STYLUS_ONLY_MODE_KEY, true)
 }
 
+/** True once the reader switched it on, rather than because no pen was found. */
+internal fun isFingerWritingChosen(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.contains(STYLUS_ONLY_MODE_KEY) && !prefs.getBoolean(STYLUS_ONLY_MODE_KEY, true)
+}
+
 internal fun loadPdfAutoScrollMinSpeed(context: Context): Float {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
     return prefs.getFloat(PDF_AUTO_SCROLL_MIN_SPEED_KEY, 0.1f)

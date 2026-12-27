@@ -100,7 +100,7 @@ private const val EDGE_GAP = 8f
 private const val DIVIDER = 1.5f
 /** The folded tray: smaller on a phone, where it takes more of the page. */
 private const val PEN_BUTTON = 56f
-private const val SMALL_PEN_BUTTON = 44f
+private const val SMALL_PEN_BUTTON = 36f
 private const val PEN_BUTTON_GAP = 14f
 private const val PANEL_MARGIN = 8f
 

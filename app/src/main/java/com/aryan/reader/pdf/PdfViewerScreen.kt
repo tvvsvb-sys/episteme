@@ -331,7 +331,10 @@ import com.aryan.reader.saveCustomThemes
 import com.aryan.reader.saveGlobalTextureTransparency
 import com.aryan.reader.pdf.pages.AS_PRINTED_THEME_ID
 import com.aryan.reader.pdf.pages.BookPaperPopover
+import com.aryan.reader.pdf.pages.LocalPageLayouts
 import com.aryan.reader.pdf.pages.PageColors
+import com.aryan.reader.pdf.pages.PageLayoutPopover
+import com.aryan.reader.pdf.pages.PageLayouts
 import com.aryan.reader.pdf.pages.bookPaperTheme
 import com.aryan.reader.pdf.pages.colorAroundPage
 import com.aryan.reader.pdf.pages.bookTextureAlpha
@@ -643,7 +646,7 @@ fun PdfViewerScreen(
     val toolSettings by annotationSettingsRepo.settings.collectAsStateWithLifecycle()
     val ttsController = ttsControllerOverride ?: rememberTtsController()
     val ttsState by ttsController.ttsState.collectAsStateWithLifecycle()
-    val surfaceState = remember { PdfViewerSurfaceState() }
+    val surfaceState = remember { PdfViewerSurfaceState().apply { recallFingerWriting(context) } }
     val documentSetup = remember(
         uiState,
         pdfUri,
@@ -7190,8 +7193,14 @@ private class PdfViewerSurfaceState {
     // Shared by every page: in two-page view the hand rests on one page and the pen is on the other.
     val penInputPolicy = PdfPenInputPolicy()
 
+    /** A choice made in an earlier session counts as well. */
+    fun recallFingerWriting(context: Context) {
+        penInputPolicy.isFingerWritingChosen = isFingerWritingChosen(context)
+    }
+
     val tray = WritingTrayState()
     var isPaperPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
+    var isLayoutPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
     var addPicture: () -> Unit = {}
     val pageInView: Int
         get() = if (displayMode.value == DisplayMode.PAGINATION) currentPaginationDisplayPage() else verticalReaderState.currentPage
@@ -7307,6 +7316,7 @@ private class PdfViewerSurfaceState {
     fun letFingersWrite(isAllowed: Boolean) {
         isStylusOnlyMode.value = !isAllowed
         saveStylusOnlyMode(context, !isAllowed)
+        penInputPolicy.isFingerWritingChosen = isAllowed
         val tool = pdfPenInkTool(isEditMode.value, selectedTool.value, lastPenTool)
         isEditMode.value = writingNeedsEditMode(tool, isAllowed)
     }
@@ -9434,6 +9444,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         },
         onFullScreen = { surfaceState.showFullScreen(true) },
         onAddPicture = { surfaceState.addPicture() },
+        onShowPageLayouts = { surfaceState.isLayoutPanelOpen = true },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {
                 rightToLeftPagination = enabled
@@ -10003,8 +10014,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
         )
         androidx.activity.compose.BackHandler { surfaceState.showFullScreen(false) }
     }
-    // Last, so that the tray does not cover it.
+    // Last, so that the tray does not cover them.
     BookPaperLayer(surfaceState)
+    PageLayoutLayer(surfaceState)
 }
 
 /** A tablet held sideways shows two pages, until the reader chooses how pages are shown. */
@@ -10318,7 +10330,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     }
 
     // It would lie on top of the Paper panel.
-    if (!surfaceState.isPaperPanelOpen) {
+    if (!surfaceState.isPaperPanelOpen && !surfaceState.isLayoutPanelOpen) {
         ZoomPill(
             isLocked = surfaceState.isScrollLocked.value,
             percent = zoomIndicatorPercentage,
@@ -10330,7 +10342,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                 .padding(
                     top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
                     // Beside the pen button when that is folded into the same corner.
-                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 74.dp else 12.dp,
+                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 62.dp else 12.dp,
                 ),
         )
     }
@@ -12476,6 +12488,47 @@ private fun PdfViewerPaginationPage(
     }
 }
 
+/** The lines on the pages of a note. A page just added gets those of the page before it. */
+@Composable
+private fun rememberPageLayouts(surfaceState: PdfViewerSurfaceState): PageLayouts {
+    val bookId = surfaceState.bookId
+    val layouts = remember(bookId) { PageLayouts(surfaceState.context.applicationContext, bookId) }
+    val isNote = remember(bookId) { com.aryan.reader.pdf.pages.isNote(surfaceState.context, bookId) }
+    val pages = surfaceState.virtualPages.value
+    LaunchedEffect(layouts, pages) {
+        if (isNote) layouts.includeNewPages(pages.mapIndexed { index, page -> pageKey(page, index) })
+    }
+    return layouts
+}
+
+@Composable
+private fun PageLayoutLayer(surfaceState: PdfViewerSurfaceState) {
+    val layouts = LocalPageLayouts.current ?: return
+    val isOpen = surfaceState.isLayoutPanelOpen
+    val button = remember(isOpen) { Rect(surfaceState.lastTouch, 24f) }
+    val pages = surfaceState.virtualPages.value
+    val index = surfaceState.pageInView
+    val page = pageKey(pages.getOrNull(index), index)
+    val layout = layouts.of(page) ?: (pages.getOrNull(index) as? VirtualPage.BlankPage)?.pattern ?: com.aryan.reader.shared.pdf.SharedPagePatternSpec()
+    val isNote = remember(surfaceState.bookId) { com.aryan.reader.pdf.pages.isNote(surfaceState.context, surfaceState.bookId) }
+    PageLayoutPopover(
+        isOpen = isOpen,
+        anchor = button,
+        layout = layout,
+        paper = SharedPagePaper.fromThemeId(surfaceState.currentThemeId.value),
+        onChange = { layouts.change(listOf(page), it) },
+        onAllPages = {
+            // In a book only the added pages can have lines; its printed pages stay as they are.
+            layouts.change(
+                pages.mapIndexedNotNull { i, p -> if (isNote || p is VirtualPage.BlankPage) pageKey(p, i) else null }.ifEmpty { listOf(page) },
+                layout,
+            )
+            surfaceState.isLayoutPanelOpen = false
+        },
+        onDismiss = { surfaceState.isLayoutPanelOpen = false },
+    )
+}
+
 /** The pictures on the pages of the open book, and the picker that adds one to the page in view. */
 @Composable
 private fun rememberPagePictures(surfaceState: PdfViewerSurfaceState): PagePictures {
@@ -12553,7 +12606,10 @@ private fun PdfViewerReaderSurface(
                     }
             ) {
                 val pictures = rememberPagePictures(surfaceState)
-                androidx.compose.runtime.CompositionLocalProvider(LocalPagePictures provides pictures) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalPagePictures provides pictures,
+                    LocalPageLayouts provides rememberPageLayouts(surfaceState),
+                ) {
                     PdfViewerSurfaceContent(
                         surfaceState = surfaceState,
                         stylusButtonHovering = stylusButtonHoveringState.value,
