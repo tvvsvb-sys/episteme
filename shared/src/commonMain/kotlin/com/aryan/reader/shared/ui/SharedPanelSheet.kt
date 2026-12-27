@@ -66,8 +66,8 @@ fun SharedPanelSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val currentDismiss by rememberUpdatedState(onDismissRequest)
-    val animate = rememberReaderMotionPolicy().animationsEnabled
-    val shown = remember { Animatable(if (animate) 0f else 1f) }
+    // Android shortens this to nothing when its animations are off.
+    val shown = remember { Animatable(0f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(220, easing = PanelEasing)) }
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
