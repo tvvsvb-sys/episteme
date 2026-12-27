@@ -130,6 +130,7 @@ internal fun PdfTopBar(
     showsTwoPages: Boolean,
     onToggleTwoPages: () -> Unit,
     onFullScreen: () -> Unit,
+    onAddPicture: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
     onShowBrightnessControl: () -> Unit,
@@ -494,6 +495,13 @@ internal fun PdfTopBar(
                                                         onToggleTts = onToggleTts,
                                                         onShowScreenOrientation = onShowScreenOrientation
                                                     )
+                                }
+                                if (effectiveFileType == FileType.PDF) {
+                                    ReaderMenuRow(
+                                        text = { Text(stringResource(R.string.picture_add)) },
+                                        onClick = { showMoreMenu = false; onAddPicture() },
+                                        leadingIcon = { ReaderBarIcon(WritingIcon.PICTURE, "") },
+                                    )
                                 }
                                 // What does not fit in the bar, by name. Split view has its tile above.
                                 (topToolbarTools - barTools.toSet() - PdfReaderTool.SPLIT_VIEW).forEach { toolRow(it) }

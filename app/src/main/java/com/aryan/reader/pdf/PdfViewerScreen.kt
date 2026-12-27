@@ -334,6 +334,9 @@ import com.aryan.reader.pdf.pages.BookPaperPopover
 import com.aryan.reader.pdf.pages.PageColors
 import com.aryan.reader.pdf.pages.bookPaperTheme
 import com.aryan.reader.pdf.pages.bookTextureAlpha
+import com.aryan.reader.pdf.pictures.LocalPagePictures
+import com.aryan.reader.pdf.pictures.PagePictures
+import com.aryan.reader.pdf.pictures.pageKey
 import com.aryan.reader.pdf.view.FullScreenControls
 import com.aryan.reader.pdf.view.ZoomPill
 import com.aryan.reader.pdf.writing.WritingPanel
@@ -7188,6 +7191,9 @@ private class PdfViewerSurfaceState {
 
     val tray = WritingTrayState()
     var isPaperPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
+    var addPicture: () -> Unit = {}
+    val pageInView: Int
+        get() = if (displayMode.value == DisplayMode.PAGINATION) currentPaginationDisplayPage() else verticalReaderState.currentPage
 
     /** The latest touch, which is the button that opened a panel. Read once, never observed. */
     var lastTouch = Offset.Zero
@@ -9426,6 +9432,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
             savePdfPageViewChosen(context)
         },
         onFullScreen = { surfaceState.showFullScreen(true) },
+        onAddPicture = { surfaceState.addPicture() },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {
                 rightToLeftPagination = enabled
@@ -12468,6 +12475,38 @@ private fun PdfViewerPaginationPage(
     }
 }
 
+/** The pictures on the pages of the open book, and the picker that adds one to the page in view. */
+@Composable
+private fun rememberPagePictures(surfaceState: PdfViewerSurfaceState): PagePictures {
+    val bookId = surfaceState.bookId
+    val scope = rememberCoroutineScope()
+    val pictures = remember(bookId) { PagePictures(surfaceState.context.applicationContext, bookId, scope) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val index = surfaceState.pageInView
+            pictures.add(uri, pageKey(surfaceState.virtualPages.getOrNull(index), index), surfaceState.displayPageRatios.getOrNull(index)?.takeIf { it > 0f } ?: 0.707f) {
+                surfaceState.showBanner(surfaceState.context.getString(R.string.picture_failed))
+            }
+        }
+    }
+    SideEffect {
+        surfaceState.addPicture = {
+            picker.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                )
+            )
+        }
+    }
+    // Arranging ends when the pen writes.
+    LaunchedEffect(pictures) {
+        snapshotFlow { surfaceState.drawingState.isStrokeInProgress }.collect { if (it) pictures.selected = null }
+    }
+    return pictures
+}
+
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 private fun PdfViewerReaderSurface(
@@ -12512,11 +12551,14 @@ private fun PdfViewerReaderSurface(
                         false
                     }
             ) {
-                PdfViewerSurfaceContent(
-                    surfaceState = surfaceState,
-                    stylusButtonHovering = stylusButtonHoveringState.value,
-                    onSelectionPaletteChanged = onSelectionPaletteChanged,
-                )
+                val pictures = rememberPagePictures(surfaceState)
+                CompositionLocalProvider(LocalPagePictures provides pictures) {
+                    PdfViewerSurfaceContent(
+                        surfaceState = surfaceState,
+                        stylusButtonHovering = stylusButtonHoveringState.value,
+                        onSelectionPaletteChanged = onSelectionPaletteChanged,
+                    )
+                }
             }
     }
 }

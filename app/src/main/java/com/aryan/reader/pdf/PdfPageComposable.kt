@@ -340,7 +340,9 @@ data class PageStaticData(
     val imageRects: StableHolder<List<android.graphics.Rect>>,
     val textureBitmap: StableHolder<ImageBitmap?>,
     val textureAlpha: Float,
-    val textureBlendMode: BlendMode
+    val textureBlendMode: BlendMode,
+    /** Which page this is, whatever its place; see [com.aryan.reader.pdf.pictures.pageKey]. */
+    val pageKey: String = "",
 )
 
 @Stable
@@ -598,6 +600,7 @@ internal fun PdfPageComposable(
     val stylusAxes = remember { PdfStylusAxes() }
 
     val isPdfPage = virtualPage == null || virtualPage is VirtualPage.PdfPage
+    val pageKey = com.aryan.reader.pdf.pictures.pageKey(virtualPage, pageIndex)
     val pdfPageIndex = (virtualPage as? VirtualPage.PdfPage)?.pdfIndex ?: pageIndex
 
     var tiles by remember(targetPageId) { mutableStateOf<List<PdfTile>>(emptyList()) }
@@ -4597,7 +4600,8 @@ internal fun PdfPageComposable(
                         stableImageRects,
                         textureBitmap,
                         effectiveTextureAlpha,
-                        textureBlendMode
+                        textureBlendMode,
+                        pageKey
                     ) {
                         Timber.tag("PdfDrawPerf").v(
                             "STATIC DATA GENERATED: Scale=$effectiveScale, Tiles=${stableTiles.item.size}"
@@ -4620,7 +4624,8 @@ internal fun PdfPageComposable(
                             imageRects = stableImageRects,
                             textureBitmap = StableHolder(textureBitmap),
                             textureAlpha = effectiveTextureAlpha,
-                            textureBlendMode = textureBlendMode
+                            textureBlendMode = textureBlendMode,
+                            pageKey = pageKey
                         )
                     }
 

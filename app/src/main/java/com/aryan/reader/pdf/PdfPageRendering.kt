@@ -1261,6 +1261,15 @@ internal fun PdfPageRenderer(
                     renderedBitmap = renderedMainBitmap,
                     renderedTiles = renderedMainTiles,
                 )
+                // Pictures lie on the paper, under highlights and ink.
+                com.aryan.reader.pdf.pictures.PagePicturesLayer(
+                    page = staticData.pageKey,
+                    left = staticData.centeringOffsetX,
+                    top = staticData.centeringOffsetY,
+                    width = staticData.targetWidth,
+                    height = staticData.targetHeight,
+                    zoom = uiScale,
+                )
                 if (blankPagePattern != null && staticData.targetWidth > 0 && staticData.targetHeight > 0) {
                     SharedPagePatternLayer(
                         spec = blankPagePattern,

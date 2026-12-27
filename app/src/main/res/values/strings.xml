@@ -3074,4 +3074,7 @@
     <string name="bold_words_medium">Medium</string>
     <string name="bold_words_strong">Strong</string>
     <string name="bold_words_extra">Extra</string>
+    <string name="picture">Picture</string>
+    <string name="picture_add">Add picture</string>
+    <string name="picture_failed">This picture could not be added.</string>
 </resources>

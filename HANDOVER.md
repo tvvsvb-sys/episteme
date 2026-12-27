@@ -5,25 +5,16 @@ Written 26 December 2026. Start here, then read `WRITING_REDESIGN.md` (the appro
 ## Continue here
 When the owner says "continue" or "check the repo": read this section, run `git status` and `git log -5`, then go on with the first unticked step without asking. Tick a step, commit and push after each one. Work on `claude/writing-redesign`.
 
-**Release 1.0.62-3 (stable)**
-- [x] Tabs button matches the filter pill; lock pill hidden under the Paper panel; note menu labels
-- [ ] Leave full screen button: smaller, top right. Folded pen button: smaller on phones only, below the leave button when the tray is at the top
-- [ ] Look at it in the emulator: dark mode, Settings and Visual options colours, realistic page turns, lock with two fingers in page and two-page view
-- [ ] Publish, and keep the APK in the owner's "Published apps" folder
+**Now: 1.0.62-3.** All code below is written and committed; it has not been built together yet.
+- [x] Tabs button, lock pill under the Paper panel, note menu; leave full screen button small at the top right; folded pen button smaller on phones
+- [x] Bold word starts for PDFs: `SharedBoldWordStarts.kt` (rules), `BoldWordStarts.kt` (setting, boxes, drawing), hooks in `PdfPageComposable.kt`, options in `ReaderMenu.kt`. Compiled without errors, never seen running
+- [x] Pictures: `pdf/pictures/` (model, store, layer), "Add picture" in the 3-dot menu, export in `PdfiumAnnotationExporter.kt`. Not compiled yet
+- [ ] Build (`build-app.sh`), fix compile errors
+- [ ] Publish at once (`publish-app.sh 3`), then test
+- [ ] Emulator check, in this order: bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
+- [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 
-**Pictures in notes** (basic: add from the gallery, move, resize, delete; saved with the book; part of the exported PDF)
-- [ ] Model and storage per book, following the text boxes (`PdfTextBox`, `PdfTextBoxRepository`)
-- [ ] Draw on the page under the ink, in scrolling, page and two-page view
-- [ ] Add button, then move, resize and delete by touch
-- [ ] Follow the page when pages are added or deleted
-- [ ] Export through `PdfiumRasterOverlay`, after the paper and before text
-- [ ] Tests, emulator check, release
-
-**Bionic reading in PDFs** (Light to Extra strong, amount per word, off by default)
-- [ ] Port the rules of `pdfBoldFixation.ts` from the owner's thorium-reader fork to `shared`, with its tests
-- [ ] Draw on the page from the character boxes (`NativePdfiumBridge.getPageCharBoxes`)
-- [ ] Switch, strength and amount in the reader's settings
-- [ ] Tests, emulator check, release
+Later: undo for pictures, lined and grid note pages, the Windows version.
 
 ## What this is
 A fork of Episteme (Android PDF and e-book reader, Kotlin, Compose) being turned into a **notes app and PDF reader** for doing exercises in PDF books with an S Pen. Tablet in landscape first, phone second. It should work like Samsung Notes and look and move as softly as Apple Notes, with original artwork.

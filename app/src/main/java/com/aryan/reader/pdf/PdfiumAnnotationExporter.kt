@@ -38,6 +38,8 @@ import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.VirtualPage
 import com.aryan.reader.pdf.pages.exportPaper
 import com.aryan.reader.pdf.pages.isNote
+import com.aryan.reader.pdf.pictures.PictureStore
+import com.aryan.reader.pdf.pictures.pageKey
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.pdf.PdfAnnotationKind
 import com.aryan.reader.shared.pdf.PdfInkTool
@@ -137,7 +139,8 @@ internal object PdfiumAnnotationExporter {
                     } richLayouts=${richTextPageLayouts.orEmpty().size} textBoxes=${textBoxes.orEmpty().size}",
                 )
                 val paperOverlays = bookId?.let { paperOverlays(context, it, virtualPages, pageSizes) }.orEmpty()
-                val rasterOverlays = paperOverlays + buildTextRasterOverlays(
+                val pictureOverlays = bookId?.let { pictureOverlays(context, it, virtualPages, pageSizes) }.orEmpty()
+                val rasterOverlays = paperOverlays + pictureOverlays + buildTextRasterOverlays(
                     context = context,
                     textBoxes = textBoxes.orEmpty(),
                     richTextPageLayouts = richTextPageLayouts.orEmpty(),
@@ -258,6 +261,30 @@ internal object PdfiumAnnotationExporter {
         }
         if (!isDone) throw IOException("Unable to add the blank pages to the PDF.")
         spare.copyTo(file, overwrite = true)
+    }
+
+    /** Pictures lie on the paper and under the ink, as on screen. */
+    private fun pictureOverlays(
+        context: Context,
+        bookId: String,
+        virtualPages: List<VirtualPage>?,
+        pageSizes: List<PdfiumPageSize>,
+    ): List<PdfiumRasterOverlay> {
+        val store = PictureStore(context, bookId)
+        val byPage = store.load().groupBy { it.page }
+        if (byPage.isEmpty()) return emptyList()
+        return pageSizes.indices.flatMap { index ->
+            val size = pageSizes[index]
+            byPage[pageKey(virtualPages?.getOrNull(index), index)].orEmpty().mapNotNull { picture ->
+                val bitmap = store.bitmap(picture.id) ?: return@mapNotNull null
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                val height = picture.width / picture.aspect * size.width / size.height
+                PdfiumRasterOverlay(
+                    index, picture.x, picture.y, picture.x + picture.width, picture.y + height, bitmap.width, bitmap.height, pixels,
+                )
+            }
+        }
     }
 
     private fun paperOverlays(
