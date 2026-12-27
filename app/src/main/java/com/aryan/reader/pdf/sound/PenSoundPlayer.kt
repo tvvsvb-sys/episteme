@@ -57,7 +57,8 @@ private const val MAX_FAILURES = 3
  *
  * The pen keeps its own loudness, like a real one: [steadyPenGain] cancels out the media volume,
  * and only the pen's slider changes it. Vibrate and silent mode are left alone on purpose. With
- * the media volume at zero Android mutes the stream, so nothing is heard.
+ * the media volume at zero Android mutes that stream, so the pen moves to the alarm stream, at the
+ * same loudness. The alarm volume is only read, never changed.
  *
  * No audio focus is requested, so music and text-to-speech carry on untouched.
  */
@@ -82,6 +83,13 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
 
     @Volatile
     private var steadyGain = 1f
+
+    /** True while the media volume is zero, when only the alarm stream can be heard. */
+    @Volatile
+    private var onAlarmStream = false
+
+    /** Audio thread only: the track closed to move to the other stream, not because the pen rested. */
+    private var isMoving = false
 
     @Volatile
     private var outputType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
@@ -122,7 +130,10 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
 
     private fun readMediaVolume() {
         val audio = audioManager ?: return
-        val stream = AudioManager.STREAM_MUSIC
+        val muted = runCatching {
+            !audio.isVolumeFixed && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+        }.getOrDefault(false)
+        val stream = if (muted) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC
         steadyGain = runCatching {
             val index = audio.getStreamVolume(stream)
             if (index == 0 || audio.isVolumeFixed) return@runCatching 1f
@@ -133,7 +144,22 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             }
             steadyPenGain(known ?: usualMediaDb(index.toFloat() / audio.getStreamMaxVolume(stream)))
         }.getOrDefault(1f)
+        onAlarmStream = muted
     }
+
+    /** Alarms also play aloud beside headphones; the pen must stay in them. */
+    private fun headphones(): AudioDeviceInfo? = runCatching {
+        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                (Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+    }.getOrNull()
+
+    /** Ringing, or in a phone or video call: the other side must not hear the pen. */
+    private fun isOnCall(): Boolean = runCatching {
+        audioManager?.mode.let { it != null && it != AudioManager.MODE_NORMAL }
+    }.getOrDefault(false)
 
     /** The nib landed with [tool]. Tools without a sound are ignored. */
     fun strokeStart(tool: InkType) {
@@ -141,14 +167,14 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     }
 
     fun strokeStart(tool: PenSoundTool) {
-        if (!canPlay) return
+        if (!canPlay || isOnCall()) return
         tracker.start(tool, System.nanoTime())
         LockSupport.unpark(thread)
     }
 
     /** Plays a one-shot, such as a page turn. */
     fun play(effect: PenSoundEffect) {
-        if (!canPlay) return
+        if (!canPlay || isOnCall()) return
         requests.add(effect)
         LockSupport.unpark(thread)
     }
@@ -194,9 +220,12 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             val block = FloatArray(burstFrames(sampleRate))
             var failures = 0
             while (!released && failures < MAX_FAILURES) {
-                if (!renderer.hasNew) {
+                if (!renderer.hasNew && !isMoving) {
                     LockSupport.park(this)
-                } else if (!canPlay) {
+                    continue
+                }
+                isMoving = false
+                if (!canPlay) {
                     renderer.skipNew()
                 } else if (playUntilIdle(renderer, block, sampleRate)) {
                     failures = 0
@@ -215,7 +244,8 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     private fun playUntilIdle(renderer: PenSoundRenderer, block: FloatArray, sampleRate: Int): Boolean {
         var track: AudioTrack? = null
         try {
-            track = openTrack(sampleRate, block.size)
+            val alarm = onAlarmStream
+            track = openTrack(sampleRate, block.size, alarm)
             track.addOnRoutingChangedListener(routeChanges, Handler(Looper.getMainLooper()))
             readOutput(track)
             track.play()
@@ -237,6 +267,10 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
                 // Everything audible has left the buffer once it has been refilled with silence.
                 val quietLimit = if (closing) track.bufferSizeInFrames else IDLE_RELEASE_SECONDS * sampleRate
                 if (quietFrames >= quietLimit) return true
+                if (alarm != onAlarmStream) {
+                    isMoving = true
+                    return true
+                }
 
                 // Start with the shortest queue and lengthen it only if this device cannot keep up.
                 val now = track.underrunCount
@@ -253,7 +287,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         }
     }
 
-    private fun openTrack(sampleRate: Int, burst: Int): AudioTrack {
+    private fun openTrack(sampleRate: Int, burst: Int, alarm: Boolean): AudioTrack {
         val minBytes = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
@@ -261,9 +295,8 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         )
         val track = AudioTrack.Builder()
             .setAudioAttributes(
-                // Follows the media volume, as the approved design did in the browser.
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(if (alarm) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             )
@@ -278,6 +311,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setBufferSizeInBytes(maxOf(minBytes, 4 * burst * Float.SIZE_BYTES))
             .build()
+        if (alarm) headphones()?.let { track.preferredDevice = it }
         track.setBufferSizeInFrames(2 * burst)
         return track
     }

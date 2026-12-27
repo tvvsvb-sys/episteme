@@ -20,7 +20,9 @@
 package com.aryan.reader.pdf.writing
 
 import android.content.Context
+import android.media.AudioManager
 import android.view.InputDevice
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,6 +97,13 @@ internal fun rememberPdfWritingSounds(drawingState: PdfDrawingState, textureId: 
         onDispose { drawingState.strokeListener = null }
     }
     DisposableEffect(sounds) { onDispose { sounds.player.release() } }
+    // The pen can play on the alarm stream; the volume keys must never change the alarms.
+    val activity = LocalActivity.current
+    DisposableEffect(activity) {
+        val before = activity?.volumeControlStream
+        activity?.volumeControlStream = AudioManager.STREAM_MUSIC
+        onDispose { if (before != null) activity.volumeControlStream = before }
+    }
     LifecycleResumeEffect(sounds) {
         sounds.player.resume()
         onPauseOrDispose { sounds.player.pause() }
