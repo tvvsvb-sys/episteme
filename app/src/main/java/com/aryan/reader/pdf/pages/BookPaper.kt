@@ -22,7 +22,7 @@ package com.aryan.reader.pdf.pages
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import com.aryan.reader.pdf.pdfPaginatedViewerBackgroundColor
+import com.aryan.reader.shared.pdf.pdfPaginatedViewerBackgroundColor
 import com.aryan.reader.shared.ReaderTheme
 import com.aryan.reader.shared.pdf.SharedPagePaper
 
