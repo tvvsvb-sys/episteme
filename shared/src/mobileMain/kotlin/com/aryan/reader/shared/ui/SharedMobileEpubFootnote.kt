@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +41,7 @@ internal fun SharedMobileEpubFootnoteSheet(
     val background = settings.readerBackgroundColor()
     val foreground = settings.readerTextColor()
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = background,

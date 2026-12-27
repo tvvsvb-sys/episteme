@@ -19,6 +19,7 @@
  */
 package com.aryan.reader.pdf
 
+import com.aryan.reader.shared.ui.SharedPanelSheet
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.RectF
@@ -60,7 +61,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -759,7 +759,7 @@ fun PdfAnnotationBottomSheet(
     val isImeVisible = sharedMobileAnnotationSheetImeVisible()
     val annotationLayout = sharedMobileAnnotationSheetLayout(isImeVisible)
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = dismissWithFlush,
         sheetState = sheetState,
         containerColor = effectiveBg,

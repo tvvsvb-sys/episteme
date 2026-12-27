@@ -1,5 +1,6 @@
 package com.aryan.reader.pdf
 
+import com.aryan.reader.shared.ui.SharedPanelSheet
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -943,7 +943,7 @@ internal fun PdfSplitPdfPicker(
     onDocumentSelected: (RecentFileItem) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

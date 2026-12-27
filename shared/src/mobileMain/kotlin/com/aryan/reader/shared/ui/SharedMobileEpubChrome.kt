@@ -88,7 +88,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -823,7 +822,7 @@ internal fun SharedMobileEpubToolbarCustomizationSheet(
         onToolbarPreferencesChange(defaults.sanitized())
     }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -2206,7 +2205,7 @@ fun SharedMobileReaderTtsSettingsSheet(
     // Android benchmark (TtsSettingsSheet): the settings list opens fully expanded — a half-open
     // sheet cut the voice list off on phones. Matches the Listen player sheet.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    SharedPanelSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         // Android benchmark (TtsSettingsSheet): 8dp section rhythm — the old
         // 16dp spacing pushed the voice list down and shrank it on phones.
         Column(

@@ -52,7 +52,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -639,7 +638,7 @@ private fun SharedOpdsDownloadLocationSheet(
     onSelectLocation: (SharedOpdsDownloadLocation) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -1217,7 +1216,7 @@ private fun SharedAndroidOpdsEntryDetailsSheet(
     onSearch: (String) -> Unit,
     coverContent: @Composable (OpdsEntry, Modifier) -> Unit,
 ) {
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

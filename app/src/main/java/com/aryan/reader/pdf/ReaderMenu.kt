@@ -77,6 +77,7 @@ import com.aryan.reader.pdf.writing.WritingIconImage
 import com.aryan.reader.pdf.writing.WritingText
 import com.aryan.reader.pdf.writing.softClick
 import com.aryan.reader.shared.PdfOverflowMenuSection
+import com.aryan.reader.shared.reader.ReaderScreenOrientationMode
 import com.aryan.reader.ui.theme.EpistemeDesign
 import com.aryan.reader.ui.theme.EpistemeShapes
 
@@ -222,4 +223,17 @@ internal fun BoldWordStartsOptions() {
             valueText = "$percent%",
         ) { change(settings.copy(amount = it / 100f)) }
     }
+}
+
+private val ReaderScreenOrientationMode.label: Int
+    get() = when (this) {
+        ReaderScreenOrientationMode.FOLLOW_SYSTEM -> R.string.orientation_auto
+        ReaderScreenOrientationMode.PORTRAIT -> R.string.orientation_portrait
+        ReaderScreenOrientationMode.LANDSCAPE -> R.string.orientation_landscape
+    }
+
+/** How the screen is held, one tap away. */
+@Composable
+internal fun ReaderMenuOrientation(orientation: ReaderScreenOrientationMode, onChange: (ReaderScreenOrientationMode) -> Unit) {
+    ChoiceBar(ReaderScreenOrientationMode.entries, orientation, { it.label }, Modifier.padding(bottom = 8.dp), onSelect = onChange)
 }

@@ -42,7 +42,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.ScrollableTabRow
 import com.aryan.reader.shared.epub.EpubDrawerCapabilities
@@ -4417,7 +4416,7 @@ fun SharedMobileEpubReaderScreen(
     }
 
     if (showNewTabSheet) {
-        ModalBottomSheet(onDismissRequest = { showNewTabSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showNewTabSheet = false }) {
             val openIds = textTabs.mapTo(mutableSetOf()) { it.id }
             val displayNameMode = LocalUsePdfFileNameAsDisplayName.current
             val candidates = remember(newTextTabCandidates, openIds, displayNameMode) {
@@ -4577,7 +4576,7 @@ fun SharedMobileEpubReaderScreen(
         )
     }
     if (showTtsReplacementsSheet) {
-        ModalBottomSheet(onDismissRequest = { showTtsReplacementsSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showTtsReplacementsSheet = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)
             ) {
@@ -4738,7 +4737,7 @@ fun SharedMobileEpubReaderScreen(
         )
     }
     if (showBookReplacementsSheet) {
-        ModalBottomSheet(onDismissRequest = { showBookReplacementsSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showBookReplacementsSheet = false }) {
             SharedMobileEpubBookReplacementControls(
                 preferences = readerBookReplacementPreferences,
                 bookId = book.id,

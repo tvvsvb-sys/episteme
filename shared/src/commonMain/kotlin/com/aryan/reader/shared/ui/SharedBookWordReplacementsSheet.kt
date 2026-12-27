@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -101,7 +100,7 @@ fun SharedBookWordReplacementsSheet(
     val rules = preferences.rulesForFile(bookId)
     val editingRule = editTarget?.ruleId?.let { id -> rules.firstOrNull { it.id == id } }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

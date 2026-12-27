@@ -32,7 +32,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -330,7 +329,7 @@ fun SharedMobileEpubAnnotationSheet(
     val isImeVisible = sharedMobileAnnotationSheetImeVisible()
     val annotationLayout = sharedMobileAnnotationSheetLayout(isImeVisible)
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = dismissWithFlush,
         sheetState = sheetState,
         containerColor = effectiveBg, // Matches user theme

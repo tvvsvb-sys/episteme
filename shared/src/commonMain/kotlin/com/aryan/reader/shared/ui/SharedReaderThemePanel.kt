@@ -117,7 +117,7 @@ fun SharedReaderThemePanel(
     val texturedCustomThemes = customThemes.filter { it.textureId != null }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,

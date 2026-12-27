@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +60,7 @@ internal fun SharedMobileDictionarySettingsSheet(
             visibleReaderLookupOptions(ReaderSearchServiceOptions, searchService, it)
         } ?: ReaderSearchServiceOptions
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    SharedPanelSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)

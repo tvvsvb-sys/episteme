@@ -57,7 +57,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Slider
@@ -178,7 +177,7 @@ internal fun SharedMobileEpubFormatSheet(
         onSettingsChange(settings.withAndroidEpubFormatSliderValue(slider, spec.step(sliderValue(slider), deltaSteps)))
     }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         scrimColor = Color.Transparent,
@@ -306,7 +305,7 @@ internal fun SharedMobileEpubFormatSheet(
         }
     }
     if (showFontSheet) {
-        ModalBottomSheet(onDismissRequest = { showFontSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showFontSheet = false }) {
             Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 24.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(readerString("select_font", "Select Font"), style = MaterialTheme.typography.titleMedium)
@@ -705,7 +704,7 @@ internal fun SharedMobileEpubThemeSheet(
     val builtIns = BuiltInReaderThemes.filter { (it.textureId != null) == (selectedTab == 1) }
     val customThemes = customReaderThemes.filter { (it.textureId != null) == (selectedTab == 1) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    SharedPanelSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 16.dp)) {
             Text(readerString("reading_themes", "Reading Themes"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
             Box {
@@ -1178,7 +1177,7 @@ internal fun SharedMobileEpubVisualOptionsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    SharedPanelSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.72f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(readerString("menu_visual_options", "Visual Options"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

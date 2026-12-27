@@ -24,6 +24,7 @@
 
 package com.aryan.reader.epubreader
 
+import com.aryan.reader.shared.ui.SharedPanelSheet
 import kotlinx.serialization.ExperimentalSerializationApi
 
 import android.Manifest
@@ -80,7 +81,6 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -7069,7 +7069,7 @@ fun EpubReaderHost(
                         )
                     }
             }
-            ModalBottomSheet(
+            SharedPanelSheet(
                 onDismissRequest = { showNewTabSheet = false },
                 sheetState = newTabSheetState,
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -7094,7 +7094,7 @@ fun EpubReaderHost(
         }
 
         if (showFontSelectionSheet) {
-            ModalBottomSheet(
+            SharedPanelSheet(
                 onDismissRequest = { showFontSelectionSheet = false },
                 sheetState = fontSheetState,
                 containerColor = MaterialTheme.colorScheme.surface,

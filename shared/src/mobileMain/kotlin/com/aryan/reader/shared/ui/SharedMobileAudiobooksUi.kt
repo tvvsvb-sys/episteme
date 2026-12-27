@@ -70,7 +70,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -139,7 +138,7 @@ fun SharedMobileAudiobookAddSheet(
     onChooseFolder: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    SharedPanelSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -218,7 +217,7 @@ fun SharedMobileTtsBookPickerSheet(
             .sortedWith(compareByNatural { it.sharedListenTitle() })
             .toList()
     }
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -1276,7 +1275,7 @@ fun SharedMobileAudiobookPlayerSheet(
             ?: readerString("audiobooks_unknown_author", "Unknown author")
     }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -2204,7 +2203,7 @@ fun SharedMobileTtsPlayerSheet(
     val inOverlayMode = hasNarration && listenSource.isOverlay()
     val narratedChapters = item.mediaOverlay.narratedChapterIndices
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surface,

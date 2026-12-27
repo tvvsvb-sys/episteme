@@ -112,7 +112,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
@@ -5605,7 +5604,7 @@ fun SharedMobilePdfReaderHost(
         )
     }
     if (showTtsReplacementsSheet) {
-        ModalBottomSheet(onDismissRequest = { showTtsReplacementsSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showTtsReplacementsSheet = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp).padding(bottom = 32.dp)
@@ -5639,7 +5638,7 @@ fun SharedMobilePdfReaderHost(
         )
     }
     if (showNewPdfTabSheet) {
-        ModalBottomSheet(onDismissRequest = { showNewPdfTabSheet = false }) {
+        SharedPanelSheet(onDismissRequest = { showNewPdfTabSheet = false }) {
             val openIds = openPdfTabs.mapTo(mutableSetOf()) { it.id }
             val displayNameMode = LocalUsePdfFileNameAsDisplayName.current
             val candidates = remember(availablePdfTabBooks, openIds, displayNameMode) {
@@ -6290,7 +6289,7 @@ private fun SharedMobilePdfToolbarCustomizationSheet(
         onPreferencesChange(defaults.sanitized(availableTools))
     }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -7341,7 +7340,7 @@ private fun SharedMobilePdfThemePanel(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface

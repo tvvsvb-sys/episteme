@@ -3127,4 +3127,7 @@
     <string name="note_no_subject">None</string>
     <string name="note_new_subject">New</string>
     <string name="note_subject_name">Name of the subject</string>
+    <string name="orientation_auto">Auto</string>
+    <string name="orientation_portrait">Portrait</string>
+    <string name="orientation_landscape">Landscape</string>
 </resources>

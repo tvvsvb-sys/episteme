@@ -132,6 +132,8 @@ internal fun PdfTopBar(
     onFullScreen: () -> Unit,
     onAddPicture: () -> Unit,
     onRenameNote: () -> Unit,
+    orientation: com.aryan.reader.shared.reader.ReaderScreenOrientationMode,
+    onOrientation: (com.aryan.reader.shared.reader.ReaderScreenOrientationMode) -> Unit,
     onShowPageLayouts: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
@@ -428,7 +430,6 @@ internal fun PdfTopBar(
                         Box {
                             val overflowMenuState = com.aryan.reader.shared.ui.rememberSharedReaderOverflowMenuState()
                             var showMoreMenu by overflowMenuState.menuExpanded
-                            var showHiddenToolsExpanded by overflowMenuState.hiddenToolsExpanded
                             var showReadingModeExpanded by overflowMenuState.readingModeExpanded
                             var showTtsSettingsExpanded by overflowMenuState.ttsSettingsExpanded
                             var showFileActionsExpanded by overflowMenuState.fileActionsExpanded
@@ -467,6 +468,12 @@ internal fun PdfTopBar(
                                         }
                                     }
                                 }
+                                LaunchedEffect(Unit) {
+                                    showReadingModeExpanded = true
+                                    showTtsSettingsExpanded = true
+                                    showFileActionsExpanded = true
+                                }
+                                ReaderMenuOrientation(orientation, onOrientation)
                                 val toolRow: @Composable (PdfReaderTool) -> Unit = { tool ->
                                                     HiddenPdfToolMenuItem(
                                                         tool = tool,
@@ -478,8 +485,7 @@ internal fun PdfTopBar(
                                                         isTtsSessionActive = isTtsSessionActive,
                                                         isSliderActive = isSliderActive,
                                                         closeMenu = {
-                                                            showHiddenToolsExpanded = false
-                                                            showMoreMenu = false
+                                                                                                                        showMoreMenu = false
                                                         },
                                                         onShowThemePanel = onShowThemePanel,
                                                         onShowBrightnessControl = onShowBrightnessControl,
@@ -543,25 +549,9 @@ internal fun PdfTopBar(
                                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.title_customize_toolbar), modifier = Modifier.size(20.dp)) }
                                             )
                                         }
-                                        PdfOverflowMenuSection.HIDDEN_TOOLS -> {
-                                            ReaderMenuRow(
-                                                text = { Text(stringResource(R.string.toolbar_hidden_tools_menu)) },
-                                                onClick = { showHiddenToolsExpanded = !showHiddenToolsExpanded },
-                                                leadingIcon = {
-                                                    Icon(com.aryan.reader.shared.ui.SharedReaderIcons.Handyman, contentDescription = null, modifier = Modifier.size(20.dp))
-                                                },
-                                                trailingIcon = {
-                                                    Icon(
-                                                        Icons.Default.ArrowDropDown,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.rotate(if (showHiddenToolsExpanded) 180f else 0f)
-                                                    )
-                                                }
-                                            )
-                                            if (showHiddenToolsExpanded) {
-                                                hiddenToolbarTools.forEach { toolRow(it) }
-                                            }
-                                        }
+                                        // Nothing is tucked away: tools that are not in a bar are simply listed.
+                                        PdfOverflowMenuSection.HIDDEN_TOOLS ->
+                                            (hiddenToolbarTools - PdfReaderTool.SPLIT_VIEW - PdfReaderTool.SCREEN_ORIENTATION).forEach { toolRow(it) }
                                         PdfOverflowMenuSection.FILE_INFO -> {
                                             ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.file_information)) },

@@ -70,7 +70,7 @@ fun SharedTtsWordReplacementsSheet(
     var selectedTab by remember { mutableIntStateOf(0) }
     var editTarget by remember { mutableStateOf<RuleEditTarget?>(null) }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

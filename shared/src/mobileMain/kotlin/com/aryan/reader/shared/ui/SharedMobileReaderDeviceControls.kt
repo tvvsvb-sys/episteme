@@ -18,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +43,7 @@ internal fun SharedMobileReaderBrightnessSheet(
     onDismiss: () -> Unit,
 ) {
     val customBrightness = normalizeReaderBrightness(brightness ?: rememberedCustomBrightness)
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -122,7 +121,7 @@ internal fun SharedMobileReaderScreenOrientationSheet(
     onModeSelected: (ReaderScreenOrientationMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,

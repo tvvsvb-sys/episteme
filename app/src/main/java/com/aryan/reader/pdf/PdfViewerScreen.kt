@@ -24,6 +24,7 @@
 
 package com.aryan.reader.pdf
 
+import com.aryan.reader.shared.ui.SharedPanelSheet
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -116,7 +117,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -5224,7 +5224,7 @@ private fun PdfViewerScreenOverlays(surfaceState: PdfViewerSurfaceState) {
     }
 
     if (showNewTabSheet) {
-        ModalBottomSheet(
+        SharedPanelSheet(
             onDismissRequest = { showNewTabSheet = false },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface
@@ -9462,6 +9462,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         onFullScreen = { surfaceState.showFullScreen(true) },
         onAddPicture = { surfaceState.addPicture() },
         onRenameNote = { surfaceState.isRenaming = true },
+        orientation = surfaceState.screenOrientationMode.value,
+        onOrientation = { mode ->
+            surfaceState.screenOrientationMode.value = mode
+            saveReaderScreenOrientationMode(context, mode)
+        },
         onShowPageLayouts = { surfaceState.isLayoutPanelOpen = true },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {

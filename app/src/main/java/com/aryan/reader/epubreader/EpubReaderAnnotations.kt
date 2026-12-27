@@ -19,6 +19,7 @@
  */
 package com.aryan.reader.epubreader
 
+import com.aryan.reader.shared.ui.SharedPanelSheet
 import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -577,7 +578,7 @@ fun FootnoteBottomSheet(
         )
     }
 
-    ModalBottomSheet(
+    SharedPanelSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = effectiveBg,
