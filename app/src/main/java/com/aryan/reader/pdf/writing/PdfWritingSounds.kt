@@ -49,7 +49,7 @@ import com.aryan.reader.pdf.sound.savePenSoundEnabled
 import com.aryan.reader.pdf.sound.savePenSoundVolume
 import kotlinx.coroutines.flow.drop
 
-/** The volume of the settings panel, 0..1, where 1 is the loudness of the approved design. */
+/** The volume of the settings panel, 0..1, where 1 is the loudest the pen gets. */
 internal fun shownSoundVolume(stored: Float): Float = (stored / DESIGN_VOLUME).coerceIn(0f, 1f)
 
 internal fun storedSoundVolume(shown: Float): Float = shown.coerceIn(0f, 1f) * DESIGN_VOLUME
@@ -63,7 +63,9 @@ internal class PdfWritingSounds(private val context: Context) : PdfStrokeListene
         private set
     val player = PenSoundPlayer(context, isOn, storedSoundVolume(volume))
 
+    /** Turning the sounds on always starts at the loudest; the slider lowers it from there. */
     fun change(isOn: Boolean, volume: Float) {
+        val volume = if (isOn && !this.isOn) 1f else volume
         if (isOn != this.isOn) {
             this.isOn = isOn
             player.enabled = isOn

@@ -25,8 +25,8 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** Overall level at normal volume: a quarter below the first design, for a gentler pen. */
-internal const val DESIGN_GAIN = 0.12f
+/** Overall level at normal volume. The owner asked for 30% of the earlier 0.12, over the whole slider. */
+internal const val DESIGN_GAIN = 0.036f
 
 /** The volume setting that plays at [DESIGN_GAIN]; the rest of the slider is room to go louder. */
 internal const val DESIGN_VOLUME = 0.5f
@@ -38,9 +38,12 @@ private const val FULL_SPEED_DP = 1_600f
 private const val NOISE_RATE = 48_000
 private const val NOISE_SECONDS = 2
 
-private const val PITCH_SECONDS = 0.03f
+/** Takes the hiss off the pen: everything above this fades away. */
+private const val SOFT_HZ = 900f
+
+private const val PITCH_SECONDS = 0.06f
 private const val RATE_SECONDS = 0.04f
-private const val LEVEL_SECONDS = 0.030f
+private const val LEVEL_SECONDS = 0.045f
 private const val QUIET_SECONDS = 0.035f
 private const val VOLUME_SECONDS = 0.010f
 
@@ -58,12 +61,12 @@ private const val EFFECT_Q = 0.8f
 internal fun penSoundSpeed(speedDp: Float): Float =
     if (speedDp > 0f) (speedDp / FULL_SPEED_DP).coerceAtMost(1f) else 0f
 
-/** Two seconds of noise whose level wanders, which is what makes it scrape instead of hiss. */
+/** Two seconds of noise whose level wanders a little, so it sounds like paper without scraping. */
 internal fun penSoundNoise(random: () -> Float): FloatArray {
     var level = 0f
     var target = 0f
     return FloatArray(NOISE_RATE * NOISE_SECONDS) { i ->
-        if (i % 90 == 0) target = 0.45f + random() * 0.55f
+        if (i % 90 == 0) target = 0.75f + random() * 0.25f
         level += (target - level) * 0.02f
         (random() * 2f - 1f) * level
     }
@@ -143,6 +146,9 @@ class PenSoundSynth internal constructor(sampleRate: Int, private val noise: Flo
     private val effects = Array(EFFECT_VOICES) { EffectVoice() }
 
     // The starting pitch and speed only shape the first few milliseconds of the first stroke.
+    private val softStep = 1f - exp(-2f * PI.toFloat() * SOFT_HZ / rate)
+    private var softOnce = 0f
+    private var softTwice = 0f
     private var position = 0.0
     private var pitch = 350f
     private var pitchTarget = 350f
@@ -190,8 +196,8 @@ class PenSoundSynth internal constructor(sampleRate: Int, private val noise: Flo
             }
         }
         if (moving) {
-            pitchTarget = tool.centreHz * (0.75f + speed * 0.7f)
-            playbackTarget = 0.7f + speed * 0.6f
+            pitchTarget = tool.centreHz * (0.8f + speed * 0.3f)
+            playbackTarget = 0.8f + speed * 0.3f
             q = tool.q
         }
         val rough = if (roughness.isFinite()) roughness.coerceIn(0f, 2f) else 1f
@@ -209,7 +215,9 @@ class PenSoundSynth internal constructor(sampleRate: Int, private val noise: Flo
             level += (levelTarget - level) * step
             this.volume += (volumeTarget - this.volume) * volumeStep
 
-            var sample = filter.next(noiseAt(position)) * level
+            softOnce += (filter.next(noiseAt(position)) - softOnce) * softStep
+            softTwice += (softOnce - softTwice) * softStep
+            var sample = softTwice * level
             position = advance(position, playback)
             for (voice in effects) if (voice.isPlaying) sample += voice.next()
             out[i] = (sample * this.volume * (DESIGN_GAIN / DESIGN_VOLUME)).coerceIn(-1f, 1f)

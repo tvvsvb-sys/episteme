@@ -24,7 +24,7 @@ import androidx.core.content.edit
 import com.aryan.reader.pdf.SETTINGS_PREFS_NAME
 
 internal const val PEN_SOUND_ENABLED_KEY = "pdf_pen_sound_enabled"
-internal const val PEN_SOUND_VOLUME_KEY = "pdf_pen_sound_volume"
+internal const val PEN_SOUND_VOLUME_KEY = "pdf_pen_sound_level" // A new name, so that everyone starts at the new maximum.
 internal const val PEN_SOUND_DEFAULT_VOLUME = DESIGN_VOLUME
 
 internal fun savePenSoundEnabled(context: Context, isEnabled: Boolean) {

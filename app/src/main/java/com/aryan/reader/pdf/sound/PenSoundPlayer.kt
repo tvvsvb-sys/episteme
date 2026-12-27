@@ -19,17 +19,27 @@
  */
 package com.aryan.reader.pdf.sound
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioDeviceInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRouting
 import android.media.AudioTrack
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import androidx.core.content.ContextCompat
 import com.aryan.reader.pdf.InkType
 import timber.log.Timber
 import java.util.concurrent.locks.LockSupport
 
 private const val PEN_SOUND_TAG = "PenSound"
+private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
 
 /** Long enough to bridge the lifts between words, so the track is not reopened for each one. */
 private const val IDLE_RELEASE_SECONDS = 4
@@ -45,14 +55,16 @@ private const val MAX_FAILURES = 3
  * thread that sleeps while nobody writes. Any audio failure makes the player
  * silent and is never thrown to the caller.
  *
- * Only the media volume decides how loud it is. Vibrate and silent mode are left alone on
- * purpose: whoever turns the media volume up there wants to hear the pen.
+ * The pen keeps its own loudness, like a real one: [steadyPenGain] cancels out the media volume,
+ * and only the pen's slider changes it. Vibrate and silent mode are left alone on purpose. With
+ * the media volume at zero Android mutes the stream, so nothing is heard.
  *
  * No audio focus is requested, so music and text-to-speech carry on untouched.
  */
 class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
+    private val appContext = context.applicationContext
     private val audioManager =
-        context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val tracker = PenStrokeTracker(context.resources.displayMetrics.density)
     private val requests = PenSoundRequests()
 
@@ -69,6 +81,18 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     var roughness: Float = 1f
 
     @Volatile
+    private var steadyGain = 1f
+
+    @Volatile
+    private var outputType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+
+    private val volumeChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = readMediaVolume()
+    }
+
+    private val routeChanges = AudioRouting.OnRoutingChangedListener { readOutput(it) }
+
+    @Volatile
     private var paused = false
 
     @Volatile
@@ -80,6 +104,35 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
     private val thread = Thread(::runAudio, "PenSound").apply {
         isDaemon = true
         start()
+    }
+
+    init {
+        readMediaVolume()
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext, volumeChanges, IntentFilter(VOLUME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
+
+    private fun readOutput(routing: AudioRouting) {
+        runCatching { routing.routedDevice?.type }.getOrNull()?.let { outputType = it }
+        readMediaVolume()
+    }
+
+    private fun readMediaVolume() {
+        val audio = audioManager ?: return
+        val stream = AudioManager.STREAM_MUSIC
+        steadyGain = runCatching {
+            val index = audio.getStreamVolume(stream)
+            if (index == 0 || audio.isVolumeFixed) return@runCatching 1f
+            val known = if (Build.VERSION.SDK_INT >= 28) {
+                runCatching { audio.getStreamVolumeDb(stream, index, outputType) }.getOrNull()?.takeIf { it.isFinite() }
+            } else {
+                null
+            }
+            steadyPenGain(known ?: usualMediaDb(index.toFloat() / audio.getStreamMaxVolume(stream)))
+        }.getOrDefault(1f)
     }
 
     /** The nib landed with [tool]. Tools without a sound are ignored. */
@@ -126,6 +179,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
 
     /** Ends the player for good. */
     fun release() {
+        if (!released) runCatching { appContext.unregisterReceiver(volumeChanges) }
         released = true
         strokeCancel()
         LockSupport.unpark(thread)
@@ -162,12 +216,16 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         var track: AudioTrack? = null
         try {
             track = openTrack(sampleRate, block.size)
+            track.addOnRoutingChangedListener(routeChanges, Handler(Looper.getMainLooper()))
+            readOutput(track)
             track.play()
+            val steady = SteadyGain(sampleRate)
             var underruns = track.underrunCount
             var quietFrames = 0
             while (true) {
                 val closing = !canPlay
                 renderer.render(block, block.size, System.nanoTime(), if (closing) 0f else volume, roughness)
+                steady.apply(block, steadyGain)
 
                 val written = track.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING)
                 if (written < block.size) {

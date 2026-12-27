@@ -24,7 +24,7 @@ import com.aryan.reader.pdf.InkType
 /**
  * The writing sounds: noise through a band-pass filter at [centreHz].
  *
- * Lower than in the first design, whose high tones the owner found harsh.
+ * Much lower than in the first design, whose high tones the owner found harsh.
  *
  * [ids] are the names a tool goes by: the design's short id first, then the
  * [InkType] names, including pens that are only being added now.
@@ -35,16 +35,16 @@ enum class PenSoundTool(
     internal val level: Float,
     internal vararg val ids: String
 ) {
-    BALLPOINT(1150f, 0.8f, 0.34f, "ball", "PEN"),
-    GEL(1000f, 0.8f, 0.24f, "gel", "GEL_PEN"),
-    FOUNTAIN_PEN(1850f, 1.1f, 0.30f, "fountain", "FOUNTAIN_PEN"),
-    CALLIGRAPHY(1650f, 1.2f, 0.36f, "calli", "CALLIGRAPHY_PEN", "CALLIGRAPHY"),
-    BRUSH(520f, 0.6f, 0.40f, "brush"),
-    PENCIL(2350f, 0.6f, 0.62f, "pencil"),
-    MARKER(780f, 1.8f, 0.50f, "marker"),
-    FLAT_HIGHLIGHTER(820f, 1.6f, 0.42f, "high", "HIGHLIGHTER"),
-    ROUND_HIGHLIGHTER(820f, 1.4f, 0.40f, "round", "HIGHLIGHTER_ROUND"),
-    ERASER(480f, 0.7f, 0.80f, "eraser");
+    BALLPOINT(750f, 0.8f, 0.34f, "ball", "PEN"),
+    GEL(650f, 0.8f, 0.24f, "gel", "GEL_PEN"),
+    FOUNTAIN_PEN(1200f, 1.1f, 0.30f, "fountain", "FOUNTAIN_PEN"),
+    CALLIGRAPHY(1070f, 1.2f, 0.36f, "calli", "CALLIGRAPHY_PEN", "CALLIGRAPHY"),
+    BRUSH(420f, 0.6f, 0.40f, "brush"),
+    PENCIL(1530f, 0.6f, 0.62f, "pencil"),
+    MARKER(510f, 1.8f, 0.50f, "marker"),
+    FLAT_HIGHLIGHTER(530f, 1.6f, 0.42f, "high", "HIGHLIGHTER"),
+    ROUND_HIGHLIGHTER(530f, 1.4f, 0.40f, "round", "HIGHLIGHTER_ROUND"),
+    ERASER(420f, 0.7f, 0.80f, "eraser");
 
     companion object {
         /** The sound for a tool id in any letter case, or null if that tool is silent or unknown. */
