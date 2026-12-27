@@ -7,6 +7,7 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 
 **Release 1.0.62-3 (stable)**
 - [x] Tabs button matches the filter pill; lock pill hidden under the Paper panel; note menu labels
+- [ ] Leave full screen button: smaller, top right. Folded pen button: smaller on phones only, below the leave button when the tray is at the top
 - [ ] Look at it in the emulator: dark mode, Settings and Visual options colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Publish, and keep the APK in the owner's "Published apps" folder
 
