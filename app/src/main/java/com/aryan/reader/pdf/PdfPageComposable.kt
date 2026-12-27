@@ -3387,7 +3387,7 @@ internal fun PdfPageComposable(
                             } else {
                                 rawPanChange
                             }
-                            // Locked, two fingers move the page and one finger turns it, but nothing zooms.
+                            // Locked, two fingers move the page and one finger does nothing; nothing zooms.
                             val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
 
                             if (scale > 1f && !(isScrollLocked && pointerCount == 1)) {

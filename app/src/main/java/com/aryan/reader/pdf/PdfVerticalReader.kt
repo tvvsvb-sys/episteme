@@ -2370,10 +2370,10 @@ internal fun PdfVerticalReader(
                                     drawingState.onDrawCancel()
                                 }
 
-                                // Locked, one finger scrolls and two move the page anywhere, but nothing zooms.
+                                // Locked, only two fingers move the page, and nothing zooms.
                                 val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
                                 val rawPanChange = event.calculatePan()
-                                val panChange = if (isScrollLocked && !isMultiTouch) Offset(0f, rawPanChange.y) else rawPanChange
+                                val panChange = if (isScrollLocked && !isMultiTouch) Offset.Zero else rawPanChange
 
                                 val centroid = event.calculateCentroid(useCurrent = false)
                                 val panMagnitude = panChange.getDistance()
@@ -2444,7 +2444,8 @@ internal fun PdfVerticalReader(
                                 }
 
                                 val isTouchInput = event.changes.all { it.type == PointerType.Touch }
-                                val shouldScroll = (panLocked || gestureDisambiguationMode != 0) &&
+                                val shouldScroll = (!isScrollLocked || isMultiTouch) &&
+                                        (panLocked || gestureDisambiguationMode != 0) &&
                                         (!isEditMode || selectedTool == InkType.TEXT || isMultiTouch || (penInputPolicy.fingersNavigate(isStylusOnlyMode) && isTouchInput))
                                 var appliedPanForTrace = Offset.Zero
 
@@ -2624,8 +2625,9 @@ internal fun PdfVerticalReader(
                             // A child owns the interaction from the moment it consumes the gesture, so no fling is
                             // launched: same contract as Compose's Scrollable, and the fix for a
                             // short glide that ended over a tappable glyph throwing the document.
-                            val flingX = if (childConsumedGesture) 0f else resolvedFling.x
-                            val flingY = if (childConsumedGesture) 0f else resolvedFling.y
+                            // A locked page stops where the fingers leave it.
+                            val flingX = if (childConsumedGesture || isScrollLocked) 0f else resolvedFling.x
+                            val flingY = if (childConsumedGesture || isScrollLocked) 0f else resolvedFling.y
                             val shouldRunFling = flingX != 0f || flingY != 0f ||
                                 accumulatedZoom !in fitZoom..PDF_MAX_ZOOM_SCALE
                             PdfScrollTrace.d(

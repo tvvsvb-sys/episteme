@@ -7965,7 +7965,8 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                             // the realistic page turn is enabled.
                             val pageTurnTouchYState = remember { mutableStateOf<Float?>(null) }
                             val paginationUserScrollEnabled =
-                                (currentPageScale == 1f || (isScrollLocked && displayMode == DisplayMode.PAGINATION)) &&
+                                // Locked, a finger or a resting hand turns nothing; the arrows still do.
+                                currentPageScale == 1f && !isScrollLocked &&
                                     !isTtsPlayingOrLoading &&
                                     !searchState.isSearchActive &&
                                     !isPageSliderVisible &&
