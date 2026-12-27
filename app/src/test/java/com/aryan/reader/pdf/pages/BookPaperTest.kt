@@ -56,4 +56,12 @@ class BookPaperTest {
         assertEquals(1f, bookTextureAlpha(DefaultBookPaper.copy(strength = 200).theme, globalTransparency = 0.9f))
         assertEquals(0.75f, bookTextureAlpha(BuiltInPdfReaderThemes.last(), globalTransparency = 0.25f))
     }
+
+    @Test
+    fun `light paper lies on the desk and does not light up the screen`() {
+        val desk = Color(0xFF1E2522)
+        assertEquals(desk, DefaultBookPaper.theme.colorAroundPage(desk))
+        assertEquals(desk, BuiltInPdfReaderThemes.first { it.id == "no_theme" }.colorAroundPage(desk))
+        assertTrue(BuiltInPdfReaderThemes.first { it.id == "sepia" }.colorAroundPage(desk) != desk)
+    }
 }

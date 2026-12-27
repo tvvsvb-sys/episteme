@@ -333,6 +333,7 @@ import com.aryan.reader.pdf.pages.AS_PRINTED_THEME_ID
 import com.aryan.reader.pdf.pages.BookPaperPopover
 import com.aryan.reader.pdf.pages.PageColors
 import com.aryan.reader.pdf.pages.bookPaperTheme
+import com.aryan.reader.pdf.pages.colorAroundPage
 import com.aryan.reader.pdf.pages.bookTextureAlpha
 import com.aryan.reader.pdf.pictures.LocalPagePictures
 import com.aryan.reader.pdf.pictures.PagePictures
@@ -7940,7 +7941,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                 // page: realistic turns shrink each page to its fitted sheet,
                                 // so a page-owned background would leave this area to the
                                 // app theme instead of the PDF reader theme.
-                                .background(pdfPaginatedViewerBackgroundColor(activeTheme))
+                                .background(activeTheme.colorAroundPage(MaterialTheme.colorScheme.surface))
                         ) {
                             // Draw-phase state: the curl's fold corner Y. Held as a
                             // state object and passed to pages as a provider so the

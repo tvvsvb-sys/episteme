@@ -11,6 +11,7 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 - [x] Pictures: `pdf/pictures/` (model, store, layer), "Add picture" in the 3-dot menu, export in `PdfiumAnnotationExporter.kt`. Not compiled yet
 - [x] Build (`build-app.sh`), fix compile errors
 - [x] Published as writing-v1.0.62-3
+- [x] After 1.0.62-3: area around light pages is the desk colour, so dark mode is dark (`colorAroundPage`). Not compiled yet; goes into 1.0.62-4
 - [ ] Emulator check, in this order: bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 

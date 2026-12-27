@@ -22,6 +22,7 @@ package com.aryan.reader.pdf.pages
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import com.aryan.reader.pdf.pdfPaginatedViewerBackgroundColor
 import com.aryan.reader.shared.ReaderTheme
 import com.aryan.reader.shared.pdf.SharedPagePaper
 
@@ -43,6 +44,13 @@ fun bookTextureAlpha(theme: ReaderTheme, globalTransparency: Float): Float =
  * through the print instead, so figures keep their colours. False for all other themes.
  */
 fun ReaderTheme.isTintingPaper(): Boolean = !isDark && SharedPagePaper.fromPaperThemeId(id) != null
+
+/**
+ * Light pages lie on the app's own desk, [desk], which is dark in dark mode. Without this white
+ * paper would light up the whole screen. Themes that colour the screen on purpose still do.
+ */
+fun ReaderTheme.colorAroundPage(desk: Color): Color =
+    if (isTintingPaper() || id == "no_theme" || id == "system") desk else pdfPaginatedViewerBackgroundColor(this)
 
 /** Null on white, where there is nothing to tint. */
 fun ReaderTheme.paperTintFilter(): ColorFilter? {

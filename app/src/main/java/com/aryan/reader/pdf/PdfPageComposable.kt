@@ -96,6 +96,7 @@ import androidx.core.graphics.scale
 import com.aryan.reader.R
 import com.aryan.reader.shared.SearchResult
 import com.aryan.reader.loadReaderTextureBitmap
+import com.aryan.reader.pdf.pages.colorAroundPage
 import com.aryan.reader.pdf.pages.isTintingPaper
 import com.aryan.reader.pdf.pages.paperTintFilter
 import com.aryan.reader.ml.SpeechBubble
@@ -733,11 +734,12 @@ internal fun PdfPageComposable(
         }
     }
 
-    val backgroundColor = remember(activeTheme, isVerticalScroll) {
+    val deskColor = MaterialTheme.colorScheme.surface
+    val backgroundColor = remember(activeTheme, isVerticalScroll, deskColor) {
         if (isVerticalScroll) {
             resolvePdfVerticalPageBackgroundColor(activeTheme)
         } else {
-            pdfPaginatedViewerBackgroundColor(activeTheme)
+            activeTheme.colorAroundPage(deskColor)
         }
     }
     val textureBitmap = remember(activeTheme.textureId) {
