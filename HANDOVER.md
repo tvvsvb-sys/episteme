@@ -2,6 +2,28 @@
 
 Written 26 December 2026. Start here, then read `WRITING_REDESIGN.md` (the approved design: look, motion, what must not happen). Open other files only when a job needs them.
 
+## Continue here
+When the owner says "continue" or "check the repo": read this section, run `git status` and `git log -5`, then go on with the first unticked step without asking. Tick a step, commit and push after each one. Work on `claude/writing-redesign`.
+
+**Release 1.0.62-3 (stable)**
+- [x] Tabs button matches the filter pill; lock pill hidden under the Paper panel; note menu labels
+- [ ] Look at it in the emulator: dark mode, Settings and Visual options colours, realistic page turns, lock with two fingers in page and two-page view
+- [ ] Publish, and keep the APK in the owner's "Published apps" folder
+
+**Pictures in notes** (basic: add from the gallery, move, resize, delete; saved with the book; part of the exported PDF)
+- [ ] Model and storage per book, following the text boxes (`PdfTextBox`, `PdfTextBoxRepository`)
+- [ ] Draw on the page under the ink, in scrolling, page and two-page view
+- [ ] Add button, then move, resize and delete by touch
+- [ ] Follow the page when pages are added or deleted
+- [ ] Export through `PdfiumRasterOverlay`, after the paper and before text
+- [ ] Tests, emulator check, release
+
+**Bionic reading in PDFs** (Light to Extra strong, amount per word, off by default)
+- [ ] Port the rules of `pdfBoldFixation.ts` from the owner's thorium-reader fork to `shared`, with its tests
+- [ ] Draw on the page from the character boxes (`NativePdfiumBridge.getPageCharBoxes`)
+- [ ] Switch, strength and amount in the reader's settings
+- [ ] Tests, emulator check, release
+
 ## What this is
 A fork of Episteme (Android PDF and e-book reader, Kotlin, Compose) being turned into a **notes app and PDF reader** for doing exercises in PDF books with an S Pen. Tablet in landscape first, phone second. It should work like Samsung Notes and look and move as softly as Apple Notes, with original artwork.
 

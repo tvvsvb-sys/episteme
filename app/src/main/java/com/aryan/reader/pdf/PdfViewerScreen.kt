@@ -10307,20 +10307,23 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         }
     }
 
-    ZoomPill(
-        isLocked = surfaceState.isScrollLocked.value,
-        percent = zoomIndicatorPercentage,
-        isWriting = surfaceState.tray.isWriting,
-        onToggleLock = surfaceState::toggleZoomLock,
-        onFit = surfaceState::fitPage,
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(
-                top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
-                // Beside the pen button when that is folded into the same corner.
-                end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 82.dp else 12.dp,
-            ),
-    )
+    // It would lie on top of the Paper panel.
+    if (!surfaceState.isPaperPanelOpen) {
+        ZoomPill(
+            isLocked = surfaceState.isScrollLocked.value,
+            percent = zoomIndicatorPercentage,
+            isWriting = surfaceState.tray.isWriting,
+            onToggleLock = surfaceState::toggleZoomLock,
+            onFit = surfaceState::fitPage,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(
+                    top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
+                    // Beside the pen button when that is folded into the same corner.
+                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 82.dp else 12.dp,
+                ),
+        )
+    }
 
     // Text formatting dock: always composed in TEXT edit mode so physical,
     // floating/split, or not-yet-open keyboards still get a toolbar. It drags

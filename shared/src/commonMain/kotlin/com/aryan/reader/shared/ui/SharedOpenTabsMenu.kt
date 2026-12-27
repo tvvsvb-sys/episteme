@@ -141,7 +141,8 @@ fun SharedTabsMenuButton(
     Box(modifier) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // The soft tone of the other controls on the home screen.
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .testTag("HomeTabsButton")

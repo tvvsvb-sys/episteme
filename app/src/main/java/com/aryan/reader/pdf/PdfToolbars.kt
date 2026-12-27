@@ -458,9 +458,12 @@ internal fun PdfTopBar(
                                             onOpenSplit()
                                         }
                                     }
-                                    ReaderMenuTile(WritingIcon.BOOKMARK, R.string.content_desc_bookmark, isOn = isBookmarked) {
-                                        showMoreMenu = false
-                                        onToggleBookmark()
+                                    // Four fit with whole words; the list below has it for notes too.
+                                    if (!isNote) {
+                                        ReaderMenuTile(WritingIcon.BOOKMARK, R.string.content_desc_bookmark, isOn = isBookmarked) {
+                                            showMoreMenu = false
+                                            onToggleBookmark()
+                                        }
                                     }
                                 }
                                 val toolRow: @Composable (PdfReaderTool) -> Unit = { tool ->
