@@ -126,6 +126,29 @@ class WritingTrayRenderTest {
         }
     }
 
+    private fun thicknessNow() = actions.lastWidth
+
+    @Test
+    fun `size opens from its own button and follows a drag that starts downward`() {
+        show()
+        compose.onNodeWithContentDescription("Thickness and color").performClick()
+        compose.waitForIdle()
+        assertThat(state.panel).isEqualTo(WritingPanel.TOOL)
+        val slider = compose.onNodeWithContentDescription("Thickness")
+        slider.performTouchInput { down(centerLeft); up() }
+        compose.waitForIdle()
+        val thin = thicknessNow()
+        slider.performTouchInput {
+            down(centerLeft)
+            moveBy(Offset(2f, 60f))
+            moveBy(Offset(2f, 60f))
+            moveTo(centerRight + Offset(0f, 140f))
+            up()
+        }
+        compose.waitForIdle()
+        assertThat(thicknessNow()).isGreaterThan(thin)
+    }
+
     @Test
     fun tablet() = saveAllPanels("tablet")
 
@@ -257,7 +280,11 @@ class WritingTrayRenderTest {
 private class FakeActions : WritingTrayActions {
     val log = mutableListOf<String>()
     override fun pickTool(tool: InkType) { log += "pick $tool" }
-    override fun changeLook(tool: InkType, look: ToolLook) { log += "look $tool" }
+    var lastWidth = 0f
+    override fun changeLook(tool: InkType, look: ToolLook) {
+        log += "look $tool"
+        lastWidth = look.width
+    }
     override fun changeEraser(mode: SharedPdfEraserMode) { log += "eraser $mode" }
     override fun changeStraightHighlighter(isStraight: Boolean) { log += "straight $isStraight" }
     override fun pickFavourite(favourite: SharedPdfPenPreset) { log += "pick favourite ${favourite.id}" }

@@ -17,6 +17,10 @@ internal fun currentPageScaleAfterPdfPageChange(
     )
 }
 
+/** Unlocking must not move the page; only going to another page sets its zoom again. */
+internal fun keepsZoomOnUnlock(lockedPage: Int?, currentPage: Int, isLocked: Boolean): Boolean =
+    !isLocked && lockedPage == currentPage
+
 internal fun pdfPageRangeText(
     pageIndex: Int,
     pageCount: Int,

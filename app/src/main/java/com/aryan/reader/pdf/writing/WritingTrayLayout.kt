@@ -67,6 +67,9 @@ internal sealed interface TrayItem {
     data class Tool(val type: InkType) : TrayItem
     data object AllPens : TrayItem
 
+    /** Shows the size and colour in use, and opens them. */
+    data object Size : TrayItem
+
     /** One slot for the whole strip; it scrolls when there are more than fit. */
     data object Favourites : TrayItem
     data object Settings : TrayItem
@@ -86,7 +89,7 @@ internal data class TrayGeometry(
 internal data class TrayPanelPlacement(val offset: Offset, val origin: Offset)
 
 private const val SMALL_WIDTH = 620f
-private const val TWO_ROW_WIDTH = 1060f
+private const val TWO_ROW_WIDTH = 1108f
 private const val SIDE_MIN_HEIGHT = 584f
 
 private const val BUTTON = 48f
@@ -239,6 +242,7 @@ private fun oneRowContent(tools: List<InkType>, favouriteCount: Int): TrayConten
     row.divider()
     tools.forEach { row.add(TrayItem.Tool(it), itemHeight = ROW) }
     row.divider()
+    row.add(TrayItem.Size)
     row.add(TrayItem.AllPens)
     row.addFavourites(favouriteCount, max = 3)
     row.divider()
@@ -256,13 +260,14 @@ private fun twoRowContent(space: TraySpace, tools: List<InkType>, favouriteCount
     val top = RowBuilder((width - toolsWidth) / 2f, 0f, ROW, slots, dividers)
     tools.forEach { top.add(TrayItem.Tool(it), itemHeight = ROW) }
 
-    val fixed = 6 * BUTTON + 2 * (16f + DIVIDER) + 2 * EDGE_GAP
+    val fixed = 7 * BUTTON + 2 * (16f + DIVIDER) + 2 * EDGE_GAP
     val max = ((width - fixed) / BUTTON - PEEK).toInt().coerceIn(1, WIDE_FAVOURITES)
     val bottomWidth = fixed + favouritesWidth(favouriteCount, max)
     val bottom = RowBuilder((width - bottomWidth) / 2f + EDGE_GAP, ROW + 5f, BUTTON, slots, dividers)
     bottom.add(TrayItem.Undo)
     bottom.add(TrayItem.Redo)
     bottom.divider()
+    bottom.add(TrayItem.Size)
     bottom.add(TrayItem.AllPens)
     bottom.addFavourites(favouriteCount, max)
     bottom.divider()
@@ -281,7 +286,7 @@ private fun smallContent(space: TraySpace, tools: List<InkType>, favouriteCount:
     val top = RowBuilder(6f, 0f, SMALL_TOOL_ROW, slots, mutableListOf())
     tools.forEach { top.add(TrayItem.Tool(it), toolWidth, SMALL_TOOL_ROW) }
 
-    val buttons = 5
+    val buttons = 6
     val button = min(BUTTON, inner / (buttons + 2))
     val free = inner - buttons * button
     val favourites = min(favouriteCount * BUTTON, free)
@@ -294,6 +299,7 @@ private fun smallContent(space: TraySpace, tools: List<InkType>, favouriteCount:
     }
     add(TrayItem.Undo, button)
     add(TrayItem.Redo, button)
+    add(TrayItem.Size, button)
     add(TrayItem.AllPens, button)
     if (favourites > 0f) add(TrayItem.Favourites, favourites)
     add(TrayItem.Settings, button)
@@ -336,6 +342,7 @@ private fun sideContent(space: TraySpace, tools: List<InkType>, favouriteCount: 
         y += rows * BUTTON
     }
     divider()
+    add(TrayItem.Size)
     add(TrayItem.Settings)
     add(TrayItem.Grip)
     add(TrayItem.Fold)
@@ -353,6 +360,9 @@ internal fun penButtonBounds(space: TraySpace, edge: TrayEdge): Rect {
     }
     return Rect(Offset(left, top), Size(PEN_BUTTON, PEN_BUTTON))
 }
+
+/** From a fine tip to a broad highlighter; always inside the ring around it. */
+internal fun sizeDotDiameter(thickness: Float): Float = (3f + 4f * kotlin.math.sqrt(thickness.coerceAtLeast(0f))).coerceAtMost(20f)
 
 internal fun isNearTray(pen: Offset, tray: Rect): Boolean = tray.inflate(YIELD_DISTANCE).contains(pen)
 

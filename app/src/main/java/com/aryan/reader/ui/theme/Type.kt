@@ -22,16 +22,37 @@ package com.aryan.reader.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aryan.reader.R
+import com.aryan.reader.shared.ui.withAppFontFamily
+
+@OptIn(ExperimentalTextApi::class)
+private fun figtree(weight: FontWeight) = Font(
+    R.font.figtree,
+    weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
+
+/** The app's own font, used until the reader picks another. One variable file holds every weight. */
+val FigtreeFontFamily = FontFamily(
+    figtree(FontWeight.Normal),
+    figtree(FontWeight.Medium),
+    figtree(FontWeight.SemiBold),
+    figtree(FontWeight.Bold),
+)
 
 private fun TextStyle.sized(size: Int, weight: FontWeight) =
     copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, letterSpacing = 0.sp)
 
 /** The approved text sizes: 17 titles, 16 headings, 15 body, 14 hints. */
-val AppTypography = Typography().run {
+val AppTypography = Typography().withAppFontFamily(FigtreeFontFamily).run {
     copy(
         headlineSmall = headlineSmall.sized(20, FontWeight.SemiBold),
         titleLarge = titleLarge.sized(17, FontWeight.SemiBold),

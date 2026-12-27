@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import com.aryan.reader.BuildConfig
 import com.aryan.reader.R
 import com.aryan.reader.epubreader.SystemUiMode
+import com.aryan.reader.pdf.pages.initialBookThemeId
 import com.aryan.reader.shared.BuiltInPdfReaderThemes
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.PdfToolbarPreferences
@@ -71,7 +72,7 @@ val PdfReaderTool.titleRes: Int
         PdfReaderTool.SPLIT_VIEW -> R.string.tool_split_view
         PdfReaderTool.THEME -> R.string.tooltip_theme_desc
         PdfReaderTool.BRIGHTNESS -> R.string.tool_brightness
-        PdfReaderTool.LOCK_PANNING -> R.string.tooltip_lock_pan
+        PdfReaderTool.LOCK_PANNING -> R.string.reader_lock_zoom
         PdfReaderTool.FILE_INFO -> R.string.file_information
         PdfReaderTool.VISUAL_OPTIONS -> R.string.menu_visual_options
         PdfReaderTool.TAP_TO_TURN -> R.string.menu_tap_to_turn_pages
@@ -373,9 +374,18 @@ internal fun savePdfThemeId(context: Context, themeId: String) {
     prefs.edit { putString(PDF_THEME_KEY, themeId) }
 }
 
+private const val PDF_PAPER_KNOWN_KEY = "pdf_paper_known"
+
 internal fun loadPdfThemeId(context: Context): String {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
-    return prefs.getString(PDF_THEME_KEY, "no_theme") ?: "no_theme"
+    val themeId = initialBookThemeId(prefs.getString(PDF_THEME_KEY, null), prefs.getBoolean(PDF_PAPER_KNOWN_KEY, false))
+    if (!prefs.contains(PDF_PAPER_KNOWN_KEY)) {
+        prefs.edit {
+            putString(PDF_THEME_KEY, themeId)
+            putBoolean(PDF_PAPER_KNOWN_KEY, true)
+        }
+    }
+    return themeId
 }
 
 private const val PDF_THEME_IS_LOCAL_PREFIX = "pdf_theme_is_local_"

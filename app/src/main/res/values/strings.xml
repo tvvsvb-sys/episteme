@@ -3004,4 +3004,57 @@
     <string name="writing_pressure_hint">Light needs the least force for a thick line.</string>
     <!-- Shown once on a device without a pen. "Writing settings" is the panel with that name. -->
     <string name="writing_finger_hint">Only a pen writes now. To write with a finger, turn it on in Writing settings.</string>
+    <string name="paper_surface_vellum">Vellum</string>
+    <string name="paper_surface_fine_tooth">Fine tooth</string>
+    <string name="paper_surface_matte">Matte</string>
+    <string name="paper_surface_recycled">Recycled</string>
+    <string name="paper_surface_cold_press">Cold press</string>
+    <string name="paper_surface_cotton">Pressed cotton</string>
+    <string name="paper_surface_laid">Laid</string>
+    <string name="paper_surface_linen">Linen</string>
+    <string name="paper_surface_kraft">Kraft</string>
+    <string name="paper_surface_handmade">Handmade</string>
+    <string name="paper_color_white">White</string>
+    <string name="paper_color_ivory">Ivory</string>
+    <string name="paper_color_cream">Cream</string>
+    <string name="paper_color_sand">Sand</string>
+    <string name="paper_color_kraft">Kraft</string>
+    <string name="paper_color_soft_yellow">Soft yellow</string>
+    <string name="paper_color_blush">Blush</string>
+    <string name="paper_color_sage">Sage</string>
+    <string name="paper_color_pale_blue">Pale blue</string>
+    <string name="paper_color_lavender_grey">Lavender gray</string>
+    <string name="paper_color_slate">Slate</string>
+    <string name="paper_color_near_black">Near black</string>
+    <string name="paper_preset_notebook">Notebook</string>
+    <string name="paper_preset_exercise_book">Exercise book</string>
+    <string name="paper_preset_classic_novel">Classic novel</string>
+    <string name="paper_preset_sketchbook">Sketchbook</string>
+    <string name="paper_preset_cornell_notes">Cornell notes</string>
+    <string name="paper_preset_legal_pad">Legal pad</string>
+    <string name="paper_preset_dot_journal">Dot journal</string>
+    <string name="paper_preset_kraft_wrap">Kraft wrap</string>
+    <string name="paper_preset_garden_journal">Garden journal</string>
+    <string name="paper_preset_lab_book">Lab book</string>
+    <string name="paper_preset_slate_board">Slate board</string>
+    <string name="paper_preset_night_study">Night study</string>
+    <string name="paper_title">Paper</string>
+    <string name="paper_ready">Ready-made paper</string>
+    <string name="paper_texture">Texture</string>
+    <string name="paper_color">Color: %1$s</string>
+    <string name="paper_strength">Texture strength</string>
+    <string name="paper_as_printed">As printed</string>
+    <string name="paper_sample">Aa</string>
+    <!-- Opens the older page themes, such as sepia and reversed colours. -->
+    <string name="paper_more_colors">More page colors</string>
+    <string name="reader_lock_zoom">Lock zoom</string>
+    <string name="reader_unlock_zoom">Unlock zoom</string>
+    <string name="reader_lock_zoom_desc">Keep zoom and position while you write. Pages still turn.</string>
+    <string name="reader_unlock_zoom_desc">Zoom and move the page again</string>
+    <string name="reader_fit_page">Fit page</string>
+    <string name="reader_previous_page">Previous page</string>
+    <string name="reader_next_page">Next page</string>
+    <string name="reader_paper_desc">Paper, texture and page colors</string>
+    <!-- Button in the pen tray that opens the size and colour of the chosen pen. -->
+    <string name="writing_size_and_color">Thickness and color</string>
 </resources>

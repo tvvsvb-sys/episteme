@@ -275,11 +275,14 @@ val officeOxideAbis = mapOf(
 
 val officeOxideCrateDir = rootProject.layout.projectDirectory.dir("rust/office-oxide-bridge")
 val officeOxideJniLibsDir = layout.buildDirectory.dir("generated/officeOxideJni")
+val isWindowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+
 fun resolveCargoExecutable(): String? {
+    val cargo = if (isWindowsHost) "cargo.exe" else "cargo"
     val pathEntries = System.getenv("PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() }
     val candidates = buildList {
-        addAll(pathEntries.map { File(it, "cargo") })
-        add(File(System.getProperty("user.home"), ".cargo/bin/cargo"))
+        addAll(pathEntries.map { File(it, cargo) })
+        add(File(System.getProperty("user.home"), ".cargo/bin/$cargo"))
     }
     return candidates.firstOrNull { it.canExecute() }?.absolutePath
 }
@@ -404,7 +407,9 @@ fun registerOfficeOxideLibrary(abi: String, cargoTriple: String): TaskProvider<S
 }
 
 /** NDK clang wrapper name for an ABI. */
-fun abiToNdkClang(abi: String): String = when (abi) {
+fun abiToNdkClang(abi: String): String = ndkClangName(abi) + if (isWindowsHost) ".cmd" else ""
+
+fun ndkClangName(abi: String): String = when (abi) {
     "arm64-v8a" -> "aarch64-linux-android26-clang"
     "armeabi-v7a" -> "armv7a-linux-androideabi26-clang"
     "x86" -> "i686-linux-android26-clang"
@@ -413,10 +418,10 @@ fun abiToNdkClang(abi: String): String = when (abi) {
 }
 
 /** NDK prebuilt directory name for this host OS. */
-fun hostNdkPrebuilt(): String = if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
-    "darwin-x86_64"
-} else {
-    "linux-x86_64"
+fun hostNdkPrebuilt(): String = when {
+    System.getProperty("os.name").startsWith("Mac", ignoreCase = true) -> "darwin-x86_64"
+    isWindowsHost -> "windows-x86_64"
+    else -> "linux-x86_64"
 }
 
 /**

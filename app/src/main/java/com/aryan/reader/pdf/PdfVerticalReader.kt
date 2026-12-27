@@ -786,6 +786,8 @@ internal fun PdfVerticalReader(
         var hasRestoredLockedState by remember { mutableStateOf(false) }
 
         LaunchedEffect(isScrollLocked, lockedState, totalDocHeight, screenWidth, isInteracting, isFlinging) {
+            // Locked just now, so the camera to keep is the one on screen, not one saved earlier.
+            if (isScrollLocked && lockedState == null) hasRestoredLockedState = true
             if (!hasRestoredLockedState && isScrollLocked && lockedState != null && totalDocHeight > 0f && screenWidth > 0f && !isInteracting && !isFlinging) {
                 val (savedScale, savedPanX, savedPanY) = lockedState
 
@@ -1595,7 +1597,8 @@ internal fun PdfVerticalReader(
             }
         }
 
-        val onDoubleTapToZoom: (Offset) -> Unit = { tapScreenOffset ->
+        val onDoubleTapToZoom: (Offset) -> Unit = zoom@{ tapScreenOffset ->
+            if (isScrollLocked) return@zoom
             pdfZoomDiagnostic(
                 "vertical camera callback tap=$tapScreenOffset locked=$isScrollLocked " +
                     "zoom=${cameraZoom} pan=(${cameraPanX},${cameraPanY}) fit=$fitZoom"
@@ -2367,9 +2370,10 @@ internal fun PdfVerticalReader(
                                     drawingState.onDrawCancel()
                                 }
 
-                                val zoomChange = event.calculateZoom()
+                                // Locked, the document only scrolls, with any number of fingers.
+                                val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
                                 val rawPanChange = event.calculatePan()
-                                val panChange = if (isScrollLocked && !isMultiTouch) Offset(0f, rawPanChange.y) else rawPanChange
+                                val panChange = if (isScrollLocked) Offset(0f, rawPanChange.y) else rawPanChange
 
                                 val centroid = event.calculateCentroid(useCurrent = false)
                                 val panMagnitude = panChange.getDistance()

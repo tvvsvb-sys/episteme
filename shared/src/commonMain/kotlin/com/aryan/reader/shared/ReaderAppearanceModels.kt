@@ -162,8 +162,8 @@ private const val ReaderTextureDarkSuffix = "_dark"
 
 private const val ReaderTextureGrainSeparator = '@'
 
-/** Above this the darkest grain starts to compete with small print. */
-const val MaxReaderPaperGrain = 1.5f
+/** Twice the grain of the tile, for screens with reflections. */
+const val MaxReaderPaperGrain = 2f
 
 private fun neutralPaperTileId(textureId: String?): String? {
     val tileId = textureId?.substringBefore(ReaderTextureGrainSeparator) ?: return null

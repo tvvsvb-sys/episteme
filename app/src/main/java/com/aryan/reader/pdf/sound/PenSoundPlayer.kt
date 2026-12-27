@@ -45,8 +45,8 @@ private const val MAX_FAILURES = 3
  * thread that sleeps while nobody writes. Any audio failure makes the player
  * silent and is never thrown to the caller.
  *
- * Media volume is not silenced by the ringer, so the ringer mode is checked here:
- * at every stroke and one-shot, and about once a second in between.
+ * Only the media volume decides how loud it is. Vibrate and silent mode are left alone on
+ * purpose: whoever turns the media volume up there wants to hear the pen.
  *
  * No audio focus is requested, so music and text-to-speech carry on untouched.
  */
@@ -142,7 +142,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             while (!released && failures < MAX_FAILURES) {
                 if (!renderer.hasNew) {
                     LockSupport.park(this)
-                } else if (!canPlay || !ringerAllowsSound()) {
+                } else if (!canPlay) {
                     renderer.skipNew()
                 } else if (playUntilIdle(renderer, block, sampleRate)) {
                     failures = 0
@@ -151,6 +151,7 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
                     renderer.skipNew()
                 }
             }
+            if (failures >= MAX_FAILURES) Timber.tag(PEN_SOUND_TAG).w("Pen sounds are off after $failures failures")
         } catch (e: Exception) {
             Timber.tag(PEN_SOUND_TAG).w(e, "Pen sounds are off")
         }
@@ -164,15 +165,8 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
             track.play()
             var underruns = track.underrunCount
             var quietFrames = 0
-            var muted = false
-            var framesToRingerCheck = 0
             while (true) {
-                framesToRingerCheck -= block.size
-                if (renderer.hasNew || framesToRingerCheck <= 0) {
-                    muted = !ringerAllowsSound()
-                    framesToRingerCheck = sampleRate
-                }
-                val closing = muted || !canPlay
+                val closing = !canPlay
                 renderer.render(block, block.size, System.nanoTime(), if (closing) 0f else volume, roughness)
 
                 val written = track.write(block, 0, block.size, AudioTrack.WRITE_BLOCKING)
@@ -237,8 +231,4 @@ class PenSoundPlayer(context: Context, enabled: Boolean, volume: Float) {
         // 2 to 10 ms: smaller wastes wake-ups, larger makes the sound trail the pen.
         return (reported ?: 0).coerceIn(sampleRate / 500, sampleRate / 100)
     }
-
-    /** Silent and vibrate mode silence the pen as well; no audio service means no sound. */
-    private fun ringerAllowsSound(): Boolean =
-        audioManager?.ringerMode == AudioManager.RINGER_MODE_NORMAL
 }

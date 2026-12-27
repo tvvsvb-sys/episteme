@@ -1,6 +1,7 @@
 package com.aryan.reader.shared
 
 import androidx.compose.ui.graphics.Color
+import com.aryan.reader.shared.pdf.SharedPagePaper
 import com.aryan.reader.shared.pdf.SharedPagePattern
 import com.aryan.reader.shared.pdf.SharedPagePatternSpec
 
@@ -76,6 +77,7 @@ enum class ReaderPaperPreset(
     SLATE_BOARD("slate_board", "Slate Board", ReaderTexture.LINEN, ReaderPaperColor.SLATE, patternOf(SharedPagePattern.DOTTED)),
     NIGHT_STUDY("night_study", "Night Study", ReaderTexture.MATTE, ReaderPaperColor.NEAR_BLACK, patternOf(SharedPagePattern.RULED));
 
+    val paper: SharedPagePaper get() = SharedPagePaper(surface, color)
     val theme: ReaderTheme get() = readerPaperTheme(surface, color, id = "${id}_paper", name = displayName)
 
     companion object {

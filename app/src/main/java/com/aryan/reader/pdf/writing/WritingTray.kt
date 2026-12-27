@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -326,6 +327,7 @@ private fun TrayItemContent(
                 state.toggle(WritingPanel.TOOL)
             }
         }
+        TrayItem.Size -> TraySize(model, takesTouch, isOpen = state.panel == WritingPanel.TOOL) { state.toggle(WritingPanel.TOOL) }
         TrayItem.AllPens -> TrayButton(
             WritingIcon.ALL_PENS, R.string.writing_all_pens, takesTouch, isOpen = state.panel == WritingPanel.ALL_PENS,
         ) { state.toggle(WritingPanel.ALL_PENS) }
@@ -341,6 +343,30 @@ private fun TrayItemContent(
             state.panel = null
             actions.fold(true)
         }
+    }
+}
+
+/** A dot as thick and in the colour the chosen pen writes, so its size is always in sight. */
+@Composable
+private fun TraySize(model: WritingTrayModel, takesTouch: Boolean, isOpen: Boolean, onClick: () -> Unit) {
+    val colors = EpistemeDesign.colors
+    val motion = EpistemeDesign.motion
+    val description = stringResource(R.string.writing_size_and_color)
+    val isEnabled = model.tool.hasOptions
+    val look = model.look
+    val size by animateFloatAsState(sizeDotDiameter(look.width * WIDTH_UNITS_PER_PAGE), motion.eased(140), label = "size")
+    val fill by animateColorAsState(if (isOpen) colors.fill else colors.fill.copy(alpha = 0f), motion.eased(140), label = "open")
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = description }
+            .then(if (takesTouch) Modifier.softClick(24.dp, isEnabled, onClick = onClick) else Modifier),
+    ) {
+        drawCircle(fill, 24.dp.toPx())
+        val alpha = if (isEnabled) 1f else 0.42f
+        drawCircle(colors.ink, 13.dp.toPx(), alpha = alpha, style = Stroke(2.dp.toPx()))
+        val ink = if (model.tool == InkType.ERASER) colors.inkSoft else look.color.copy(alpha = 1f)
+        drawCircle(ink, size.dp.toPx() / 2f, alpha = alpha)
     }
 }
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.sp
@@ -51,11 +52,17 @@ import com.aryan.reader.TooltipIconButton
 import com.aryan.reader.areReaderAiFeaturesEnabled
 import com.aryan.reader.cardTitle
 import com.aryan.reader.epubreader.SystemUiMode
+import com.aryan.reader.pdf.writing.WritingIcon
+import com.aryan.reader.pdf.writing.blockTouches
+import com.aryan.reader.pdf.writing.floatingPanel
+import com.aryan.reader.ui.theme.EpistemeDesign
 import kotlin.collections.isNotEmpty
 
 /** Page inset the strip reserves. Shares the reader tab-strip token so both platforms and
  *  both readers reserve the same height. */
 internal val PdfTabStripHeight = com.aryan.reader.shared.ui.SharedReaderTabStripHeight
+
+private val writingToolsFirst = listOf(PdfReaderTool.THEME, PdfReaderTool.LOCK_PANNING)
 
 internal typealias PdfOverflowMenuSection = com.aryan.reader.shared.PdfOverflowMenuSection
 
@@ -113,6 +120,9 @@ internal fun PdfTopBar(
     usePdfFileNameAsDisplayName: Boolean,
     effectiveFileType: FileType,
     onNavigateBack: () -> Unit,
+    bookTitle: String,
+    onTurnPage: (direction: Int) -> Unit,
+    onShowWritingSettings: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
     onShowBrightnessControl: () -> Unit,
@@ -170,25 +180,21 @@ internal fun PdfTopBar(
         }
         val topBarPadding = if (isStatusBarVisible) statusBarHeightDp else 0.dp
 
-        com.aryan.reader.shared.ui.SharedReaderToolbarSurface(
-            edge = com.aryan.reader.shared.ui.SharedReaderBarEdge.TOP,
-        ) {
+        EpistemeDesign {
+            val isCompact = LocalConfiguration.current.screenWidthDp < 620
             Column(modifier = Modifier.fillMaxWidth().padding(top = topBarPadding)) {
                 com.aryan.reader.shared.ui.SharedPdfTopToolbarRow {
                     if (searchState.isSearchActive) {
-                        SearchTopBar(
-                            searchState = searchState,
-                            focusRequester = focusRequester,
-                            onCloseSearch = onCloseSearch
-                        )
-                    } else {
-                        TooltipIconButton(
-                            text = stringResource(R.string.tooltip_back),
-                            description = stringResource(R.string.tooltip_back_desc),
-                            onClick = onNavigateBack
+                        Box(
+                            Modifier.weight(1f).height(52.dp).floatingPanel(26.dp) { it.solid }.clip(RoundedCornerShape(26.dp))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                            SearchTopBar(
+                                searchState = searchState,
+                                focusRequester = focusRequester,
+                                onCloseSearch = onCloseSearch
+                            )
                         }
+                    } else {
                         val titleText = when {
                             isLoadingDocument -> stringResource(R.string.loading_pdf)
                             errorMessage != null -> stringResource(R.string.error_loading_pdf)
@@ -204,18 +210,36 @@ internal fun PdfTopBar(
                             placement = com.aryan.reader.shared.ui.SharedReaderToolbarPlacement.TOP,
                         )
                         val hasTopToolbarContent = topToolbarTools.isNotEmpty() || includeDebugActions
-                        Text(
-                            text = titleText,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(start = 12.dp, end = 8.dp)
-                                // Reserve ~30% of the bar for the label; the
-                                // tools row takes the remaining width.
-                                .weight(0.3f)
-                                .testTag("PageNumberIndicator")
-                        )
+                        ReaderBarPanel {
+                            ReaderBarButton(WritingIcon.BACK, R.string.action_back, onNavigateBack)
+                            val hasPages = errorMessage == null && !isLoadingDocument && totalPages > 0
+                            if (hasPages) ReaderBarButton(WritingIcon.PAGE_LEFT, R.string.reader_previous_page) { onTurnPage(-1) }
+                            Text(
+                                text = titleText,
+                                style = EpistemeDesign.type.body.copy(fontFeatureSettings = "tnum"),
+                                color = EpistemeDesign.colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(start = if (hasPages) 0.dp else 8.dp, end = if (hasPages) 0.dp else 16.dp)
+                                    .widthIn(max = if (isCompact) 96.dp else 240.dp)
+                                    .testTag("PageNumberIndicator")
+                            )
+                            if (hasPages) ReaderBarButton(WritingIcon.PAGE_RIGHT, R.string.reader_next_page) { onTurnPage(1) }
+                        }
+                        if (!isCompact) {
+                            Text(
+                                text = bookTitle,
+                                style = EpistemeDesign.type.title,
+                                color = EpistemeDesign.colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                            )
+                        }
+                        Box(Modifier.weight(if (isCompact) 1f else 1.2f).padding(start = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                        ReaderBarPanel {
+                        if (!isCompact) ReaderBarButton(WritingIcon.SETTINGS, R.string.writing_settings, onShowWritingSettings)
 
                         if (hasTopToolbarContent) {
                             val topToolbarScrollState = rememberScrollState()
@@ -226,21 +250,28 @@ internal fun PdfTopBar(
                             // hug the right edge when they fit and scroll from
                             // the start when they overflow.
                             Box(
-                                modifier = Modifier.weight(0.7f),
+                                modifier = Modifier.weight(1f, fill = false),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
                                 Row(
                                     modifier = Modifier.horizontalScroll(topToolbarScrollState),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    topToolbarTools.forEach { tool ->
+                                    // Narrow bars show only the first few, so writing comes first there.
+                                    val isOwnOrder = toolOrder != defaultPdfToolOrder()
+                                    val shownTools = if (isCompact && !isOwnOrder) {
+                                        topToolbarTools.sortedBy { writingToolsFirst.indexOf(it).let { i -> if (i < 0) writingToolsFirst.size else i } }
+                                    } else {
+                                        topToolbarTools
+                                    }
+                                    shownTools.forEach { tool ->
                                         when (tool) {
                                             PdfReaderTool.THEME -> TooltipIconButton(
-                                                text = stringResource(R.string.tooltip_theme),
-                                                description = stringResource(R.string.tooltip_theme_desc),
+                                                text = stringResource(R.string.paper_title),
+                                                description = stringResource(R.string.reader_paper_desc),
                                                 onClick = onShowThemePanel
                                             ) {
-                                                Icon(painterResource(id = R.drawable.palette), contentDescription = stringResource(R.string.tooltip_theme_desc), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                ReaderBarIcon(WritingIcon.PAPER, stringResource(R.string.paper_title))
                                             }
                                             PdfReaderTool.BRIGHTNESS -> TooltipIconButton(
                                                 text = stringResource(R.string.reader_brightness_title),
@@ -250,16 +281,15 @@ internal fun PdfTopBar(
                                                 Icon(painterResource(id = R.drawable.contrast), contentDescription = stringResource(R.string.reader_brightness_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             PdfReaderTool.LOCK_PANNING -> TooltipIconButton(
-                                                text = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan) else stringResource(R.string.tooltip_lock_pan),
-                                                description = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan_desc) else stringResource(R.string.tooltip_lock_pan_desc),
+                                                text = if (isScrollLocked) stringResource(R.string.reader_unlock_zoom) else stringResource(R.string.reader_lock_zoom),
+                                                description = if (isScrollLocked) stringResource(R.string.reader_unlock_zoom_desc) else stringResource(R.string.reader_lock_zoom_desc),
                                                 onClick = onToggleScrollLock,
                                                 active = isScrollLocked,
                                             ) {
-                                                Icon(
-                                                    if (isScrollLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                                                    contentDescription = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan) else stringResource(R.string.tooltip_lock_pan),
-                                                    tint = if (isScrollLocked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                                ReaderBarIcon(
+                                    if (isScrollLocked) WritingIcon.LOCKED else WritingIcon.UNLOCKED,
+                                    if (isScrollLocked) stringResource(R.string.reader_unlock_zoom) else stringResource(R.string.reader_lock_zoom),
+                                )
                                             }
                                             PdfReaderTool.DICTIONARY -> TooltipIconButton(
                                                 text = stringResource(R.string.tooltip_dictionary),
@@ -678,6 +708,8 @@ internal fun PdfTopBar(
                                 }
                             }
                         }
+                        }
+                        }
                     }
                 }
                 if (isTabsEnabled && openTabs.isNotEmpty() && effectiveFileType.readerTabKind() == ReaderTabKind.FIXED_LAYOUT) {
@@ -696,9 +728,13 @@ internal fun PdfTopBar(
                         onNewTab = onNewTabClick,
                         newTabContentDescription = stringResource(R.string.content_desc_new_tab),
                         closeTabContentDescription = stringResource(R.string.close_tab),
-                        modifier = Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-                        ),
+                        onSurface = true,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 6.dp)
+                            .blockTouches()
+                            .floatingPanel(20.dp) { it.solid }
+                            .clip(RoundedCornerShape(20.dp)),
                     )
                 }
             }
@@ -892,10 +928,10 @@ fun PdfBottomBar(
         val isNavBarVisible = systemUiMode != SystemUiMode.HIDDEN
         val bottomBarPadding = if (isNavBarVisible) navBarHeightDp else 0.dp
 
-        com.aryan.reader.shared.ui.SharedReaderToolbarSurface {
+        EpistemeDesign {
             val bottomBarScrollState = rememberScrollState()
 
-            com.aryan.reader.shared.ui.SharedPdfBottomToolbarRow(
+            ReaderBottomPanel(
                 bottomPadding = bottomBarPadding,
                 scrollState = bottomBarScrollState,
             ) {
@@ -908,11 +944,11 @@ fun PdfBottomBar(
                     .forEach { tool ->
                         when (tool) {
                             PdfReaderTool.THEME -> TooltipIconButton(
-                                text = stringResource(R.string.tooltip_theme),
-                                description = stringResource(R.string.tooltip_theme_desc),
+                                text = stringResource(R.string.paper_title),
+                                description = stringResource(R.string.reader_paper_desc),
                                 onClick = onShowThemePanel
                             ) {
-                                Icon(painterResource(id = R.drawable.palette), contentDescription = stringResource(R.string.tooltip_theme_desc), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                ReaderBarIcon(WritingIcon.PAPER, stringResource(R.string.paper_title))
                             }
                             PdfReaderTool.BRIGHTNESS -> TooltipIconButton(
                                 text = stringResource(R.string.reader_brightness_title),
@@ -922,14 +958,13 @@ fun PdfBottomBar(
                                 Icon(painterResource(id = R.drawable.contrast), contentDescription = stringResource(R.string.reader_brightness_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             PdfReaderTool.LOCK_PANNING -> TooltipIconButton(
-                                text = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan) else stringResource(R.string.tooltip_lock_pan),
-                                description = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan_desc) else stringResource(R.string.tooltip_lock_pan_desc),
+                                text = if (isScrollLocked) stringResource(R.string.reader_unlock_zoom) else stringResource(R.string.reader_lock_zoom),
+                                description = if (isScrollLocked) stringResource(R.string.reader_unlock_zoom_desc) else stringResource(R.string.reader_lock_zoom_desc),
                                 onClick = onToggleScrollLock
                             ) {
-                                Icon(
-                                    imageVector = if (isScrollLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                                    contentDescription = if (isScrollLocked) stringResource(R.string.tooltip_unlock_pan) else stringResource(R.string.tooltip_lock_pan),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                ReaderBarIcon(
+                                    if (isScrollLocked) WritingIcon.LOCKED else WritingIcon.UNLOCKED,
+                                    if (isScrollLocked) stringResource(R.string.reader_unlock_zoom) else stringResource(R.string.reader_lock_zoom),
                                 )
                             }
                             PdfReaderTool.DICTIONARY -> TooltipIconButton(

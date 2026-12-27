@@ -278,4 +278,12 @@ class PdfZoomLockStateTest {
             )
         )
     }
+
+    @Test
+    fun `unlocking keeps the zoom until another page comes up`() {
+        assertTrue(keepsZoomOnUnlock(lockedPage = 4, currentPage = 4, isLocked = false))
+        assertFalse(keepsZoomOnUnlock(lockedPage = 4, currentPage = 5, isLocked = false))
+        assertFalse(keepsZoomOnUnlock(lockedPage = null, currentPage = 4, isLocked = false))
+        assertFalse(keepsZoomOnUnlock(lockedPage = 4, currentPage = 4, isLocked = true))
+    }
 }

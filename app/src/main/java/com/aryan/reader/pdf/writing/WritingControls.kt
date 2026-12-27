@@ -26,8 +26,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -36,6 +34,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +68,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -310,7 +311,9 @@ private fun WritingSlider(
     }
     Canvas(
         modifier
-            .heightIn(min = 48.dp)
+            // An exact height: with a minimum only, an empty canvas is 0 high inside. A finger still
+            // hits that thanks to its margin, but a pen goes straight past it.
+            .height(48.dp)
             .semantics {
                 contentDescription = label
                 stateDescription = valueText
@@ -318,12 +321,22 @@ private fun WritingSlider(
                 setProgress { change(it) }
             }
             .pointerInput(range, step, isRtl) {
-                detectTapGestures { change(sliderValueAt(it.x, range, isRtl)) }
-            }
-            .pointerInput(range, step, isRtl) {
-                detectHorizontalDragGestures { pointer, _ ->
-                    pointer.consume()
-                    change(sliderValueAt(pointer.position.x, range, isRtl))
+                // Follows the pointer from the first contact and never lets go of it: the panel around
+                // it scrolls and would take any drag that starts a little downward.
+                awaitPointerEventScope {
+                    var held: PointerId? = null
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (held == null) held = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.id
+                        val pointer = event.changes.firstOrNull { it.id == held }
+                        if (pointer == null || !pointer.pressed) {
+                            pointer?.consume()
+                            held = null
+                            continue
+                        }
+                        pointer.consume()
+                        change(sliderValueAt(pointer.position.x, range, isRtl))
+                    }
                 }
             },
     ) {

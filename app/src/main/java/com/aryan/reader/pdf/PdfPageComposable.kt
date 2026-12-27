@@ -96,6 +96,8 @@ import androidx.core.graphics.scale
 import com.aryan.reader.R
 import com.aryan.reader.shared.SearchResult
 import com.aryan.reader.loadReaderTextureBitmap
+import com.aryan.reader.pdf.pages.isTintingPaper
+import com.aryan.reader.pdf.pages.paperTintFilter
 import com.aryan.reader.ml.SpeechBubble
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.pdf.data.PdfTextBox
@@ -482,6 +484,8 @@ internal fun PdfPageComposable(
     onDragPageTurn: (Int) -> Unit = {},
     draggingBoxId: String? = null,
     isScrollLocked: Boolean = false,
+    /** The page on screen stays where it is when the zoom is unlocked; its neighbours go back to fit. */
+    keepsCameraOnUnlock: Boolean = false,
     isVisible: Boolean = true,
     isActivePage: Boolean = true,
     isBubbleZoomModeActive: Boolean = false,
@@ -677,6 +681,7 @@ internal fun PdfPageComposable(
         PdfReverseColorMode.RGB
     }
     val colorFilter = remember(activeTheme, effectiveReverseColorMode) {
+        if (activeTheme.isTintingPaper()) return@remember activeTheme.paperTintFilter()
         when (activeTheme.id) {
             "no_theme", "system" -> null
             "reverse" if (effectiveReverseColorMode == PdfReverseColorMode.RGB) -> {
@@ -3358,9 +3363,10 @@ internal fun PdfPageComposable(
                             } else {
                                 rawPanChange
                             }
-                            val zoomChange = event.calculateZoom()
+                            // Locked, two fingers can still turn the page but neither zoom nor move it.
+                            val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
 
-                            if (scale > 1f) {
+                            if (scale > 1f && !isScrollLocked) {
                                 if (mode == 0) {
                                     if (pointerCount == 1) {
                                         accumulatedPan += panChange
@@ -3545,7 +3551,7 @@ internal fun PdfPageComposable(
                         }
                     } while (!canceled && event.changes.any { it.pressed })
 
-                    if (scale > 1f && scale < 1.05f) {
+                    if (scale > 1f && scale < 1.05f && !isScrollLocked) {
                         coroutineScope.launch {
                             try {
                                 isTransforming = true
@@ -4067,7 +4073,9 @@ internal fun PdfPageComposable(
                 }
                 onScaleChanged(scale)
             } else if (!isScrollLocked && !isVerticalScroll) {
+                val wasJustUnlocked = hasAppliedLockedPaginationState && previousViewportSize == currentViewportSize
                 hasAppliedLockedPaginationState = false
+                if (wasJustUnlocked && keepsCameraOnUnlock) return@LaunchedEffect
                 pdfSplitZoomDiag(
                     "page.viewportReset page=$pageIndex wasScale=${scale.diagF()} " +
                         "viewport=$previousViewportSize -> $currentViewportSize resetTo=1f"

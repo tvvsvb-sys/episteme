@@ -329,6 +329,13 @@ import com.aryan.reader.readerSliderToggleState
 import com.aryan.reader.rememberSearchState
 import com.aryan.reader.saveCustomThemes
 import com.aryan.reader.saveGlobalTextureTransparency
+import com.aryan.reader.pdf.pages.AS_PRINTED_THEME_ID
+import com.aryan.reader.pdf.pages.BookPaperPopover
+import com.aryan.reader.pdf.pages.bookPaperTheme
+import com.aryan.reader.pdf.pages.bookTextureAlpha
+import com.aryan.reader.pdf.view.ZoomPill
+import com.aryan.reader.pdf.writing.WritingPanel
+import com.aryan.reader.shared.pdf.SharedPagePaper
 import com.aryan.reader.savePdfRightToLeftPagination
 import com.aryan.reader.saveReaderBrightnessSettings
 import com.aryan.reader.saveReaderScreenOrientationMode
@@ -521,7 +528,8 @@ fun PdfViewerScreen(
         if (debugMarketingThemeEnabled) {
             DebugMarketingTheme.readerTheme
         } else {
-            PdfBuiltInThemes.find { it.id == currentThemeId }
+            bookPaperTheme(currentThemeId)
+                ?: PdfBuiltInThemes.find { it.id == currentThemeId }
                 ?: customThemes.find { it.id == currentThemeId }
                 ?: PdfBuiltInThemes[0]
         }
@@ -4033,6 +4041,7 @@ private fun PdfViewerScreenContent(
         summarizationResult = null
     }
 
+    val zoomLockedPage = remember { arrayOfNulls<Int>(1) }
     LaunchedEffect(
         currentPage,
         displayMode,
@@ -4042,7 +4051,9 @@ private fun PdfViewerScreenContent(
         pdfSpreadSettings.pageSpreadMode,
         pdfSpreadSettings.pdfFirstPageStandaloneInSpread
     ) {
-        if (displayMode == DisplayMode.PAGINATION) {
+        val isJustUnlocked = keepsZoomOnUnlock(zoomLockedPage[0], currentPage, isScrollLocked)
+        zoomLockedPage[0] = if (isScrollLocked) currentPage else null
+        if (displayMode == DisplayMode.PAGINATION && !isJustUnlocked) {
             val nextPageScale = currentPageScaleAfterPdfPageChange(
                 displayMode = displayMode,
                 isScrollLocked = isScrollLocked,
@@ -4061,6 +4072,8 @@ private fun PdfViewerScreenContent(
                 val currentLockedState = lockedState
                 val nextPageOffset = if (isScrollLocked && currentLockedState != null) {
                     Offset(currentLockedState.second, currentLockedState.third)
+                } else if (isScrollLocked) {
+                    currentActiveOffset
                 } else {
                     Offset.Zero
                 }
@@ -4869,7 +4882,7 @@ private fun PdfViewerScreenOverlays(surfaceState: PdfViewerSurfaceState) {
                     reverseColorMode = if (activeTheme.id == "reverse") reverseColorMode else PdfReverseColorMode.RGB,
                     excludeImages = excludeImages,
                     activeTheme = activeTheme,
-                    activeTextureAlpha = 1f - globalTextureTransparency,
+                    activeTextureAlpha = bookTextureAlpha(activeTheme, globalTextureTransparency),
                     customHighlightColors = customHighlightColors,
                     onPageSelected = { targetPage ->
                         val targetDisplayPage = virtualPages.indexOfFirst {
@@ -5923,7 +5936,8 @@ private fun PdfViewerDocumentSetup(
     // renderer), so eligibility follows the tab kind rather than the literal PDF type.
     val canShowPdfTabs = isTabsEnabled && openTabs.isNotEmpty() &&
         effectiveFileType.readerTabKind() == ReaderTabKind.FIXED_LAYOUT
-    val isPdfTabStripVisible = canShowPdfTabs && showTopTabStrip
+    // One open book needs no tabs; another can still be opened from the side menu.
+    val isPdfTabStripVisible = canShowPdfTabs && showTopTabStrip && openTabs.size > 1
     val originalFileName by remember(uiState.allRecentFiles, uiState.rawLibraryFiles, uiState.recentFiles, selectedBookIdForPane, effectivePdfUri) {
         derivedStateOf {
             (selectedBookIdForPane?.let { selectedId ->
@@ -7169,6 +7183,39 @@ private class PdfViewerSurfaceState {
     val penInputPolicy = PdfPenInputPolicy()
 
     val tray = WritingTrayState()
+    var isPaperPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
+
+    /** The latest touch, which is the button that opened a panel. Read once, never observed. */
+    var lastTouch = Offset.Zero
+
+    /** Freezes zoom and position; pages still turn. Neither locking nor unlocking moves the page. */
+    fun toggleZoomLock() {
+        if (!ownsPaneGlobals) return
+        val isLocking = !isScrollLocked.value
+        if (isLocking) {
+            // Pages always report their camera. The scrolling view only does while locked, so its
+            // place is recorded by the lock saver, and an older one must not be restored.
+            lockedState.value = if (displayMode.value == DisplayMode.PAGINATION) {
+                Triple(currentActiveScale.value, currentActiveOffset.value.x, currentActiveOffset.value.y)
+            } else {
+                null
+            }
+        }
+        isScrollLocked.value = isLocking
+        savePdfScrollLocked(context, bookId, isLocking)
+    }
+
+    /** From the zoom pill: the whole page again, unlocking first when needed. */
+    fun fitPage() {
+        if (isScrollLocked.value) toggleZoomLock()
+        resetZoomTrigger.value = System.currentTimeMillis()
+    }
+
+    fun changeBookPaper(paper: SharedPagePaper?) {
+        val themeId = paper?.theme?.id ?: AS_PRINTED_THEME_ID
+        currentThemeId.value = themeId
+        if (loadPdfThemeIsLocal(context, bookId)) savePdfLocalThemeId(context, bookId, themeId) else savePdfThemeId(context, themeId)
+    }
 
     /** What the tray takes of the page, for everything that has to keep clear of it. */
     var trayRoom: TrayRoom by androidx.compose.runtime.mutableStateOf(TrayRoom())
@@ -8317,7 +8364,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                                 pdfDocument = docHolder,
                                 documentKey = activeDocumentRenderKey,
                                 activeTheme = activeTheme,
-                                activeTextureAlpha = 1f - globalTextureTransparency,
+                                activeTextureAlpha = bookTextureAlpha(activeTheme, globalTextureTransparency),
                                 excludeImages = excludeImages,
                                 reverseColorMode = reverseColorMode,
                                 isScrollLocked = isScrollLocked,
@@ -9141,18 +9188,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
     }
 
     val isPdfTtsPlayingOrLoading = isTtsPlayingOrLoading
-    val showPdfThemePanel = { if (ownsPaneGlobals) showThemePanel = true }
+    val showPdfThemePanel = { if (ownsPaneGlobals) surfaceState.isPaperPanelOpen = true }
     val showPdfDictionarySettings = { if (ownsPaneGlobals) showDictionarySettingsSheet = true }
-    val togglePdfScrollLock = {
-        if (ownsPaneGlobals) {
-            val nextLocked = !isScrollLocked
-            isScrollLocked = nextLocked
-            savePdfScrollLocked(context, bookId, nextLocked)
-            // The camera is recorded by the debounced lock saver once the locked view has reported
-            // it. Saving here captured the host mirror a frame before the vertical reader started
-            // reporting, so locking itself moved the document to page one.
-        }
-    }
+    val togglePdfScrollLock = surfaceState::toggleZoomLock
     val showPdfSlider = {
         if (ownsPaneGlobals) {
             val currentPageForSlider = if (displayMode == DisplayMode.PAGINATION) currentPaginationDisplayPage() else verticalReaderState.currentPage
@@ -9256,6 +9294,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         usePdfFileNameAsDisplayName = uiState.usePdfFileNameAsDisplayName,
         effectiveFileType = effectiveFileType,
         onNavigateBack = { if (ownsPaneGlobals) saveStateAndExit() },
+        bookTitle = surfaceState.effectiveReaderBookTitle.orEmpty(),
+        onTurnPage = surfaceState::turnHeldPage,
+        onShowWritingSettings = { surfaceState.tray.toggle(WritingPanel.SETTINGS) },
         onOpenSplit = if (!isSplitPane) onOpenSplit else null,
         onShowThemePanel = showPdfThemePanel,
         onShowBrightnessControl = { if (ownsPaneGlobals) showBrightnessSheet = true },
@@ -9739,17 +9780,9 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var isAutoPagingForTts by surfaceState.isAutoPagingForTts
         val keyboardController = surfaceState.keyboardController
         val isPdfTtsPlayingOrLoading = isTtsPlayingOrLoading
-        val showPdfThemePanel = { if (ownsPaneGlobals) showThemePanel = true }
+        val showPdfThemePanel = { if (ownsPaneGlobals) surfaceState.isPaperPanelOpen = true }
         val showPdfDictionarySettings = { if (ownsPaneGlobals) showDictionarySettingsSheet = true }
-        val togglePdfScrollLock = {
-            if (ownsPaneGlobals) {
-                val nextLocked = !isScrollLocked
-                isScrollLocked = nextLocked
-                savePdfScrollLocked(context, bookId, nextLocked)
-                // See the reader's toggle: the debounced lock saver records the camera once the
-                // locked view reports it, and locking must not move the document.
-            }
-        }
+        val togglePdfScrollLock = surfaceState::toggleZoomLock
         val showPdfSlider = {
             if (ownsPaneGlobals) {
                 val currentPageForSlider = if (displayMode == DisplayMode.PAGINATION) currentPaginationDisplayPage() else verticalReaderState.currentPage
@@ -9894,6 +9927,26 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
     AnimatedVisibility(visible = !isPageBusy, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         WritingTray(pdfTrayModel(surfaceState, sounds), actions, surfaceState.tray, Modifier, insets.first, insets.second)
     }
+    // Last, so that the tray does not cover it.
+    BookPaperLayer(surfaceState)
+}
+
+/** The Paper panel, growing out of the button that opened it. */
+@Composable
+private fun BookPaperLayer(surfaceState: PdfViewerSurfaceState) {
+    val isOpen = surfaceState.isPaperPanelOpen
+    val button = remember(isOpen) { Rect(surfaceState.lastTouch, 24f) }
+    BookPaperPopover(
+        isOpen = isOpen,
+        anchor = button,
+        paper = SharedPagePaper.fromThemeId(surfaceState.currentThemeId.value),
+        onChange = surfaceState::changeBookPaper,
+        onMoreColors = {
+            surfaceState.isPaperPanelOpen = false
+            surfaceState.showThemePanel.value = true
+        },
+        onDismiss = { surfaceState.isPaperPanelOpen = false },
+    )
 }
 
 /** What the reader's bars and the system take at the top and at the bottom. */
@@ -10137,21 +10190,16 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         }
     }
 
-    AnimatedVisibility(
-        visible = showZoomIndicator,
+    ZoomPill(
+        isLocked = surfaceState.isScrollLocked.value,
+        percent = zoomIndicatorPercentage,
+        isWriting = surfaceState.tray.isWriting,
+        onToggleLock = surfaceState::toggleZoomLock,
+        onFit = surfaceState::fitPage,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = 88.dp, end = 16.dp),
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        ZoomPercentageIndicator(
-            percentage = zoomIndicatorPercentage,
-            onResetZoomClick = {
-                resetZoomTrigger = System.currentTimeMillis()
-            }
-        )
-    }
+            .padding(top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp, end = 12.dp),
+    )
 
     // Text formatting dock: always composed in TEXT edit mode so physical,
     // floating/split, or not-yet-open keyboards still get a toolbar. It drags
@@ -11417,6 +11465,7 @@ private fun PdfViewerPaginationPage(
                                 spreadPanFlingJob?.cancel()
                                 spreadPanFlingJob = null
                                 velocityTracker.resetTracking()
+                                if (isScrollLocked) return@awaitEachGesture
 
                                 var gestureScale = latestSpreadScale.value
                                 var gestureOffset = latestSpreadOffset.value
@@ -11924,10 +11973,11 @@ private fun PdfViewerPaginationPage(
         virtualPage = virtualPage,
         totalPages = totalDisplayPages,
         activeTheme = activeTheme,
-        activeTextureAlpha = 1f - globalTextureTransparency,
+        activeTextureAlpha = bookTextureAlpha(activeTheme, globalTextureTransparency),
         excludeImages = excludeImages,
         reverseColorMode = reverseColorMode,
         isScrollLocked = if (useSharedSpreadZoom) false else isScrollLocked,
+        keepsCameraOnUnlock = isActivePagerPage,
         // The page's own bounds are the fitted turn sheet at fit zoom and the
         // full slot while zoomed. Reset decisions must follow the pager slot so
         // that swap cannot discard the pinch that caused it.
@@ -12311,6 +12361,7 @@ private fun PdfViewerReaderSurface(
                             while (true) {
                                 val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 event.changes.forEach { change ->
+                                    if (change.pressed) surfaceState.lastTouch = change.position
                                     if (change.pressed && (change.type.isPdfPen || !surfaceState.fingersOnlyRead)) {
                                         surfaceState.tray.onPointerAt(change.position)
                                     }

@@ -96,6 +96,8 @@ import com.aryan.reader.data.RecentFileItem
 import com.aryan.reader.pdf.data.VirtualPage
 import com.aryan.reader.shared.ui.SharedDrawerScrollbar
 import com.aryan.reader.shared.filterReaderTocEntries
+import com.aryan.reader.pdf.pages.isTintingPaper
+import com.aryan.reader.pdf.pages.paperTintFilter
 import com.aryan.reader.shared.ReaderTheme
 import com.aryan.reader.shared.pdf.LegacyPdfPageBookmark
 import com.aryan.reader.shared.pdf.LegacyPdfPageBookmarkCodec
@@ -181,6 +183,7 @@ internal fun pdfPagesTileColorFilter(
         }
         "reverse" -> null
         else -> {
+            if (theme.isTintingPaper()) return theme.paperTintFilter()
             if (!theme.backgroundColor.isSpecified || !theme.textColor.isSpecified) return null
             val bgR = theme.backgroundColor.red * 255f
             val bgG = theme.backgroundColor.green * 255f
