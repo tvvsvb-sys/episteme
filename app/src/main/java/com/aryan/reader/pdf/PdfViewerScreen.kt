@@ -12486,7 +12486,7 @@ private fun rememberPagePictures(surfaceState: PdfViewerSurfaceState): PagePictu
     ) { uri ->
         if (uri != null) {
             val index = surfaceState.pageInView
-            pictures.add(uri, pageKey(surfaceState.virtualPages.getOrNull(index), index), surfaceState.displayPageRatios.getOrNull(index)?.takeIf { it > 0f } ?: 0.707f) {
+            pictures.add(uri, pageKey(surfaceState.virtualPages.value.getOrNull(index), index), surfaceState.displayPageRatios.getOrNull(index)?.takeIf { it > 0f } ?: 0.707f) {
                 surfaceState.showBanner(surfaceState.context.getString(R.string.picture_failed))
             }
         }
@@ -12552,7 +12552,7 @@ private fun PdfViewerReaderSurface(
                     }
             ) {
                 val pictures = rememberPagePictures(surfaceState)
-                CompositionLocalProvider(LocalPagePictures provides pictures) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalPagePictures provides pictures) {
                     PdfViewerSurfaceContent(
                         surfaceState = surfaceState,
                         stylusButtonHovering = stylusButtonHoveringState.value,

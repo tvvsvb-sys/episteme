@@ -9,8 +9,8 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 - [x] Tabs button, lock pill under the Paper panel, note menu; leave full screen button small at the top right; folded pen button smaller on phones
 - [x] Bold word starts for PDFs: `SharedBoldWordStarts.kt` (rules), `BoldWordStarts.kt` (setting, boxes, drawing), hooks in `PdfPageComposable.kt`, options in `ReaderMenu.kt`. Compiled without errors, never seen running
 - [x] Pictures: `pdf/pictures/` (model, store, layer), "Add picture" in the 3-dot menu, export in `PdfiumAnnotationExporter.kt`. Not compiled yet
-- [ ] Build (`build-app.sh`), fix compile errors
-- [ ] Publish at once (`publish-app.sh 3`), then test
+- [x] Build (`build-app.sh`), fix compile errors
+- [x] Published as writing-v1.0.62-3
 - [ ] Emulator check, in this order: bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 
