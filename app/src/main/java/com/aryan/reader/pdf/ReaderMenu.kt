@@ -63,6 +63,13 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aryan.reader.R
+import kotlin.math.roundToInt
+import com.aryan.reader.shared.pdf.SharedBoldWordStarts
+import com.aryan.reader.shared.pdf.SharedBoldStrength
+import com.aryan.reader.pdf.writing.SliderRow
+import com.aryan.reader.pdf.writing.ChoiceBar
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import com.aryan.reader.pdf.pages.PagePanelPopover
 import com.aryan.reader.pdf.writing.SwitchMark
 import com.aryan.reader.pdf.writing.WritingIcon
@@ -180,5 +187,39 @@ internal fun ReaderMenuSections(sections: List<PdfOverflowMenuSection>, content:
             Spacer(Modifier.padding(vertical = 6.dp, horizontal = 8.dp).fillMaxWidth().height(1.dp).background(EpistemeDesign.colors.edge))
         }
         content(section)
+    }
+}
+
+private val SharedBoldStrength.label: Int
+    get() = when (this) {
+        SharedBoldStrength.LIGHT -> R.string.bold_words_light
+        SharedBoldStrength.MEDIUM -> R.string.bold_words_medium
+        SharedBoldStrength.STRONG -> R.string.bold_words_strong
+        SharedBoldStrength.EXTRA_STRONG -> R.string.bold_words_extra
+    }
+
+/** Bold word starts for PDFs. The page behind the menu changes at once. */
+@Composable
+internal fun BoldWordStartsOptions() {
+    val context = LocalContext.current
+    val settings = BoldWordStarts.settings
+    fun change(value: SharedBoldWordStarts) = BoldWordStarts.change(context, value)
+    ReaderMenuRow(
+        text = { WritingText(stringResource(R.string.bold_words), color = LocalContentColor.current) },
+        onClick = { change(settings.copy(isOn = !settings.isOn)) },
+        leadingIcon = { WritingText("B", style = EpistemeDesign.type.heading.copy(fontWeight = FontWeight.Bold)) },
+        trailingIcon = { SwitchMark(settings.isOn) },
+    )
+    if (!settings.isOn) return
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        ChoiceBar(SharedBoldStrength.entries, settings.strength, { it.label }) { change(settings.copy(strength = it)) }
+        val percent = (settings.amount * 100f).roundToInt()
+        SliderRow(
+            label = stringResource(R.string.bold_words_amount),
+            value = percent.toFloat(),
+            range = SharedBoldWordStarts.AmountRange.start * 100f..SharedBoldWordStarts.AmountRange.endInclusive * 100f,
+            step = 5f,
+            valueText = "$percent%",
+        ) { change(settings.copy(amount = it / 100f)) }
     }
 }

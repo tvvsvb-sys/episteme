@@ -514,13 +514,15 @@ private fun PenButton(
     ) {
         Canvas(
             Modifier
-                .size(56.dp)
+                .size(bounds.width.dp)
                 .semantics { contentDescription = description }
-                .then(if (takesTouch) Modifier.softClick(28.dp, role = Role.Button) { actions.fold(false) } else Modifier)
-                .floatingPanel(28.dp) { it.panel }
+                .then(if (takesTouch) Modifier.softClick(bounds.width.dp / 2, role = Role.Button) { actions.fold(false) } else Modifier)
+                .floatingPanel(bounds.width.dp / 2) { it.panel }
                 .clip(CircleShape),
         ) {
-            val pen = Rect(Offset(12.dp.toPx(), 9.dp.toPx()), Size(32.dp.toPx(), 67.dp.toPx()))
+            // Drawn for a button of 56 dp.
+            val unit = size.width / 56f
+            val pen = Rect(Offset(12f * unit, 9f * unit), Size(32f * unit, 67f * unit))
             rotate(18f, pen.center) { drawPenArt(model.tool, art, pen.topLeft, pen.size) }
         }
     }

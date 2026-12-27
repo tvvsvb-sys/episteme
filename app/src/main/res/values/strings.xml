@@ -3067,4 +3067,11 @@
     <string name="note_name">Note</string>
     <string name="note_add_page">Add page</string>
     <string name="note_export_pdf">Export PDF</string>
+    <!-- Makes the first letters of each word bold, which some people find easier to read. -->
+    <string name="bold_words">Bold word starts</string>
+    <string name="bold_words_amount">Part of word</string>
+    <string name="bold_words_light">Light</string>
+    <string name="bold_words_medium">Medium</string>
+    <string name="bold_words_strong">Strong</string>
+    <string name="bold_words_extra">Extra</string>
 </resources>

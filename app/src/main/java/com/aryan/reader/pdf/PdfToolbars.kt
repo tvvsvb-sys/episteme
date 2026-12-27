@@ -497,6 +497,7 @@ internal fun PdfTopBar(
                                 }
                                 // What does not fit in the bar, by name. Split view has its tile above.
                                 (topToolbarTools - barTools.toSet() - PdfReaderTool.SPLIT_VIEW).forEach { toolRow(it) }
+                                if (effectiveFileType == FileType.PDF && !isNote) BoldWordStartsOptions()
                                 val hiddenToolbarTools = toolOrder.filter { isPdfToolbarPlacementTool(it) && hiddenTools.contains(it.name) }
                                 val showTtsVoiceSettings = !hiddenTools.contains(PdfReaderTool.TTS_SETTINGS.name)
                                 val showTtsReplacements = !hiddenTools.contains(PdfReaderTool.TTS_REPLACEMENTS.name)

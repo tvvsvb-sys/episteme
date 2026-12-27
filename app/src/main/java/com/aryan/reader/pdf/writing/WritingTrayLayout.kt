@@ -58,6 +58,7 @@ internal data class TraySpace(
     val isSmall: Boolean get() = width < SMALL_WIDTH
     val usesTwoRows: Boolean get() = width < TWO_ROW_WIDTH
     val freeHeight: Float get() = height - top - bottom
+    val penButton: Float get() = if (isSmall) SMALL_PEN_BUTTON else PEN_BUTTON
     val hasRoomForSides: Boolean get() = !isSmall && freeHeight >= SIDE_MIN_HEIGHT
 }
 
@@ -97,7 +98,9 @@ private const val ROW = 68f
 private const val SMALL_TOOL_ROW = 64f
 private const val EDGE_GAP = 8f
 private const val DIVIDER = 1.5f
+/** The folded tray: smaller on a phone, where it takes more of the page. */
 private const val PEN_BUTTON = 56f
+private const val SMALL_PEN_BUTTON = 44f
 private const val PEN_BUTTON_GAP = 14f
 private const val PANEL_MARGIN = 8f
 
@@ -352,13 +355,14 @@ private fun sideContent(space: TraySpace, tools: List<InkType>, favouriteCount: 
 
 /** The round button the tray folds into. */
 internal fun penButtonBounds(space: TraySpace, edge: TrayEdge): Rect {
-    val left = if (edge == TrayEdge.LEFT) PEN_BUTTON_GAP else space.width - PEN_BUTTON - PEN_BUTTON_GAP
+    val size = space.penButton
+    val left = if (edge == TrayEdge.LEFT) PEN_BUTTON_GAP else space.width - size - PEN_BUTTON_GAP
     val top = if (edge == TrayEdge.TOP) {
         space.top + PEN_BUTTON_GAP
     } else {
-        space.height - space.bottom - PEN_BUTTON - PEN_BUTTON_GAP
+        space.height - space.bottom - size - PEN_BUTTON_GAP
     }
-    return Rect(Offset(left, top), Size(PEN_BUTTON, PEN_BUTTON))
+    return Rect(Offset(left, top), Size(size, size))
 }
 
 /** From a fine tip to a broad highlighter; always inside the ring around it. */
@@ -406,7 +410,7 @@ internal data class TrayRoom(
 internal fun trayRoom(space: TraySpace, wanted: TrayEdge, isFolded: Boolean): TrayRoom {
     val edge = trayEdgeFor(wanted, space)
     val tray = trayGeometry(space, edge, trayTools(space.isSmall, InkType.PEN, null), favouriteCount = 1).bounds.height + EDGE_GAP
-    val button = PEN_BUTTON + PEN_BUTTON_GAP
+    val button = space.penButton + PEN_BUTTON_GAP
     val open = if (isFolded) 0f else tray
     // The pen button sits in the corner, which only narrow screens need for the controls.
     val buttonBelow = if (isFolded && edge != TrayEdge.TOP && space.isSmall) button else 0f

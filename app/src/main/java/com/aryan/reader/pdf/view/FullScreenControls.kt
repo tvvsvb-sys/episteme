@@ -52,8 +52,8 @@ internal fun FullScreenControls(isWriting: Boolean, hasPageArrows: Boolean, onLe
         )
         BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }) {
             RoundControl(
-                WritingIcon.LEAVE_FULL_SCREEN, R.string.reader_leave_full_screen, isWriting, Modifier.align(Alignment.TopStart).padding(top = 12.dp, start = 12.dp),
-                onLeave,
+                WritingIcon.LEAVE_FULL_SCREEN, R.string.reader_leave_full_screen, isWriting, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp),
+                size = 36, onClick = onLeave,
             )
             if (hasPageArrows) {
                 val arrow = Modifier.offset(y = maxHeight * 0.6f).graphicsLayer { this.alpha = 0.7f }
@@ -65,14 +65,18 @@ internal fun FullScreenControls(isWriting: Boolean, hasPageArrows: Boolean, onLe
 }
 
 @Composable
-private fun RoundControl(icon: WritingIcon, label: Int, isWriting: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RoundControl(icon: WritingIcon, label: Int, isWriting: Boolean, modifier: Modifier, size: Int = 48, onClick: () -> Unit) {
     val description = stringResource(label)
     Box(
+        // Easy to hit, even where the button itself is small.
         modifier
             .size(48.dp)
             .semantics { contentDescription = description }
-            .then(if (isWriting) Modifier else Modifier.softClick(24.dp, onClick = onClick))
-            .floatingPanel(24.dp) { it.panel },
+            .then(if (isWriting) Modifier else Modifier.softClick(24.dp, onClick = onClick)),
         contentAlignment = Alignment.Center,
-    ) { WritingIconImage(icon, Modifier.size(23.dp)) }
+    ) {
+        Box(Modifier.size(size.dp).floatingPanel(size.dp / 2) { it.panel }, contentAlignment = Alignment.Center) {
+            WritingIconImage(icon, Modifier.size(size.dp * 0.48f))
+        }
+    }
 }

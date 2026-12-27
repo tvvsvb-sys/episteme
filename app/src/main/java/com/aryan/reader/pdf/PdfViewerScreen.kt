@@ -515,6 +515,7 @@ fun PdfViewerScreen(
     var pageTurnAnimationEnabled by remember { mutableStateOf(loadPageTurnAnimationSetting(context)) }
     var showThemePanel by remember { mutableStateOf(false) }
     var currentThemeId by remember { mutableStateOf(loadPdfThemeId(context)) }
+    remember { BoldWordStarts.load(context) }
     var excludeImages by remember { mutableStateOf(com.aryan.reader.loadExcludeImages(context)) }
     var reverseColorMode by remember { mutableStateOf(com.aryan.reader.loadPdfReverseColorMode(context)) }
     var customThemes by remember { mutableStateOf(loadCustomThemes(context)) }
@@ -10073,7 +10074,8 @@ private fun pdfTrayInsets(surfaceState: PdfViewerSurfaceState): Pair<Dp, Dp> {
     val hasBottomBar = hasBars && surfaceState.isBottomToolbarEnabled.value
     val mode = surfaceState.systemUiMode.value
     val statusBar = if (surfaceState.isSplitPane || mode != SystemUiMode.DEFAULT) 0.dp else surfaceState.statusBarHeightDp.value
-    val top = maxOf(surfaceState.topOverlayInsetAnimation.targetValue, statusBar)
+    // In full screen the button to leave it has the corner; what docks to the top goes below.
+    val top = maxOf(surfaceState.topOverlayInsetAnimation.targetValue, statusBar) + if (surfaceState.isFullScreen) 44.dp else 0.dp
     var bottom = 0.dp
     if (mode == SystemUiMode.DEFAULT || (mode == SystemUiMode.SYNC && hasBottomBar)) {
         bottom += with(LocalDensity.current) { surfaceState.navBarHeight.value.toDp() }
@@ -10320,7 +10322,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                 .padding(
                     top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
                     // Beside the pen button when that is folded into the same corner.
-                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 82.dp else 12.dp,
+                    end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 74.dp else 12.dp,
                 ),
         )
     }

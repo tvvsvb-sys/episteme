@@ -515,6 +515,11 @@ internal fun PdfPageComposable(
     }
     var bitmapState by remember(targetPageId) { mutableStateOf(PdfThumbnailCache.get(targetPageId)) }
     var currentRenderedPageId by remember(targetPageId) { mutableStateOf<String?>(null) }
+    // Bold word starts are part of the page picture, so a change of the setting makes a new picture.
+    val boldWords = BoldWordStarts.settings
+    var renderedBoldWords by remember(targetPageId) { mutableStateOf(boldWords) }
+    var tileBoldWords by remember(targetPageId) { mutableStateOf(boldWords) }
+    val boldBoxes = remember(targetPageId, boldWords.amount) { BoldWordBoxes(boldWords.amount) }
     var isLoadingPage by remember(targetPageId) { mutableStateOf(true) }
     var pageErrorMessage by remember(targetPageId) { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
@@ -1344,9 +1349,16 @@ internal fun PdfPageComposable(
         isVerticalScroll,
         virtualPage,
         isActivePage,
-        spreadCameraProvider
+        spreadCameraProvider,
+        boldWords
     ) {
         var lastTileDiagLogMs = 0L
+        if (tileBoldWords != boldWords) {
+            tileBoldWords = boldWords
+            val outdated = tiles
+            tiles = emptyList()
+            withContext(Dispatchers.IO) { outdated.forEach { PdfBitmapPool.recycle(it.bitmap) } }
+        }
         if (!needsTilingNow) {
             if (tiles.isNotEmpty()) {
                 if (isVerticalScroll) {
@@ -1703,6 +1715,13 @@ internal fun PdfPageComposable(
                                     PdfVerticalPerfLog.d(
                                         "tile-render-slow mode=$tileLogMode page=$pageIndex tile=$tileId duration=${singleTileMs}ms " +
                                             "tileBitmap=${tileBitmap.width}x${tileBitmap.height} full=${fullPageRenderWidth}x$fullPageRenderHeight scale=${PdfVerticalPerfLog.f(tileRenderScale)}"
+                                    )
+                                }
+
+                                if (boldWords.isOn) {
+                                    thickenWordStarts(
+                                        tileBitmap, tileRenderX, tileRenderY, fullPageRenderWidth, fullPageRenderHeight,
+                                        boldBoxes.of(tilePage), boldWords.strength.weight,
                                     )
                                 }
 
@@ -4229,7 +4248,8 @@ internal fun PdfPageComposable(
                 virtualPage,
                 targetPageId,
                 isVisible,
-                currentRenderedPageId
+                currentRenderedPageId,
+                boldWords
             ) {
                 if (!isVisible && !isVerticalScroll) return@LaunchedEffect
                 val baseRenderEffectStartNanos = PdfVerticalPerfLog.nowNanos()
@@ -4360,7 +4380,8 @@ internal fun PdfPageComposable(
                                 if (scaledWidth == actualBitmapWidthPx &&
                                     scaledHeight == actualBitmapHeightPx &&
                                     bitmapState != null &&
-                                    currentRenderedPageId == targetPageId
+                                    currentRenderedPageId == targetPageId &&
+                                    renderedBoldWords == boldWords
                                 ) {
                                     if (isVerticalScroll) {
                                         PdfVerticalPerfLog.d(
@@ -4401,6 +4422,9 @@ internal fun PdfPageComposable(
                                     baseW, baseH,
                                     true
                                 )
+                                if (boldWords.isOn) {
+                                    thickenWordStarts(newBitmap, 0, 0, baseW, baseH, boldBoxes.of(page), boldWords.strength.weight)
+                                }
                                 val nativeRenderMs = PdfVerticalPerfLog.elapsedMs(nativeRenderStartNanos)
                                 if (isVerticalScroll) {
                                     PdfVerticalPerfLog.d(
@@ -4426,6 +4450,7 @@ internal fun PdfPageComposable(
                             bitmapState = newBitmap
                             localBitmap = null // Handed over successfully
                             currentRenderedPageId = targetPageId
+                            renderedBoldWords = boldWords
 
                             withContext(Dispatchers.IO) {
                                 if (old != null && old !== newBitmap && !old.isRecycled) {
