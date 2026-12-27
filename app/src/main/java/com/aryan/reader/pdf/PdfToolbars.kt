@@ -239,12 +239,9 @@ internal fun PdfTopBar(
                                     .testTag("PageNumberIndicator")
                             )
                             if (hasPages) {
-                                // A note grows at its end.
-                                if (isNote && currentPageForDisplay >= pagerStatePageCount - 1) {
-                                    ReaderBarButton(WritingIcon.ADD_PAGE, R.string.note_add_page, onInsertPage)
-                                } else {
-                                    ReaderBarButton(WritingIcon.PAGE_RIGHT, R.string.reader_next_page) { onTurnPage(1) }
-                                }
+                                ReaderBarButton(WritingIcon.PAGE_RIGHT, R.string.reader_next_page) { onTurnPage(1) }
+                                // The new page comes after the one in view, anywhere in the note.
+                                if (isNote) ReaderBarButton(WritingIcon.ADD_PAGE, R.string.note_add_page, onInsertPage)
                             }
                         }
                         if (!isCompact) {
