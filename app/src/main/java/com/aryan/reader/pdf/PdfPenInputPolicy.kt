@@ -237,6 +237,11 @@ internal class PdfPenInputPolicy(
     fun fingersNavigate(isStylusOnlyMode: Boolean): Boolean =
         isStylusOnlyMode || (isPenInUse && !isFingerWritingChosen)
 
+    /** This touch only closed a panel: until it lifts it neither writes nor moves the page. */
+    fun rejectTouch(pointerId: Long) {
+        rejectedTouches += pointerId
+    }
+
     /** Whether a pointer that just went down may draw. The pen always may, even over a palm. */
     fun mayStartStroke(
         pointerId: Long,

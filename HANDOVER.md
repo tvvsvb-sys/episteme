@@ -13,10 +13,12 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 - [x] Published as writing-v1.0.62-3
 - [x] After 1.0.62-3: area around light pages is the desk colour, so dark mode is dark (`colorAroundPage`). Not compiled yet; goes into 1.0.62-4
 - [x] 1.0.62-4: page layouts for notes (`pages/PageLayouts.kt`, 14 layouts taken from `redesign-pages-2`), small lock pill (30) and pen button (36), "Write with a finger" stays on after the pen was used (`isFingerWritingChosen`). Written, then built and published
+- [x] 1.0.62-4 published without being opened (the emulator closes by itself while a game is open)
+- [x] 1.0.62-5 written: `library/NoteDialogs.kt` (name, subject = shelf, rename), `writing/ThreeFingerTap.kt`, `closePanelFrom` (tap outside closes pen menus), winter theme off by default and lighter, pen sounds 25% gentler
 - [ ] Emulator check, in this order: page layouts and their export, finger writing after pen use, bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 
-Later: undo for pictures, lined and grid note pages, the Windows version.
+Later: more Samsung Notes tools (S Pen button to erase, page overview with move and copy, copy a page, last pen per note, notes filter on the home screen), undo for pictures, lined and grid note pages, the Windows version.
 
 ## What this is
 A fork of Episteme (Android PDF and e-book reader, Kotlin, Compose) being turned into a **notes app and PDF reader** for doing exercises in PDF books with an S Pen. Tablet in landscape first, phone second. It should work like Samsung Notes and look and move as softly as Apple Notes, with original artwork.

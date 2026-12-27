@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aryan.reader.shared.LocalEInkDisplay
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -310,9 +312,13 @@ fun SharedWinterHomeContainer(
         while (true) {
             val nowNanos = withFrameNanos { it }
             clock.longValue = (nowNanos - startNanos) / 1_000_000L
+            // Calm snow needs no more, and half the frames stay free for scrolling.
+            delay(28)
         }
     }
-    val runtime = remember(clock, staticSnow) { SharedWinterRuntime(clock, staticSnow) }
+    // Frost on the cards stands still: animated, it drew the whole library again on every frame.
+    val stillClock = remember { mutableLongStateOf(0L) }
+    val runtime = remember { SharedWinterRuntime(stillClock, true) }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     CompositionLocalProvider(LocalSharedWinterRuntime provides runtime) {
         Box(
@@ -339,7 +345,7 @@ fun SharedWinterHomeContainer(
             SharedWinterWeatherOverlay(
                 clock = clock,
                 dark = dark,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.matchParentSize().graphicsLayer(),
             )
         }
     }

@@ -131,6 +131,7 @@ internal fun PdfTopBar(
     onToggleTwoPages: () -> Unit,
     onFullScreen: () -> Unit,
     onAddPicture: () -> Unit,
+    onRenameNote: () -> Unit,
     onShowPageLayouts: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
@@ -251,7 +252,8 @@ internal fun PdfTopBar(
                                 color = EpistemeDesign.colors.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 16.dp)
+                                    .then(if (isNote) Modifier.clickable(onClick = onRenameNote) else Modifier),
                             )
                         }
                         BoxWithConstraints(Modifier.weight(if (isCompact) 1f else 1.2f).padding(start = 6.dp), contentAlignment = Alignment.CenterEnd) {
@@ -493,6 +495,13 @@ internal fun PdfTopBar(
                                                         onToggleTts = onToggleTts,
                                                         onShowScreenOrientation = onShowScreenOrientation
                                                     )
+                                }
+                                if (isNote) {
+                                    ReaderMenuRow(
+                                        text = { Text(stringResource(R.string.note_rename)) },
+                                        onClick = { showMoreMenu = false; onRenameNote() },
+                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                    )
                                 }
                                 if (isNote || canDeletePage) {
                                     ReaderMenuRow(

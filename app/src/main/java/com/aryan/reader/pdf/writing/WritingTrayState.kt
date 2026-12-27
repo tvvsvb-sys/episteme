@@ -99,6 +99,9 @@ internal class WritingTrayState {
 
     /** Where the tray and the pen button are, in the pixels of the reader area. */
     internal var occupied: Rect = Rect.Zero
+
+    /** Where the open panel is, in dp like [occupied]. */
+    internal var panelBounds: Rect = Rect.Zero
     internal var isNear: (Offset, Rect) -> Boolean = { _, _ -> false }
     private var pen = Offset.Unspecified
     internal var isStroking: Boolean by mutableStateOf(false)
@@ -126,6 +129,13 @@ internal class WritingTrayState {
     internal fun comeBack() {
         isWriting = false
         isAside = false
+    }
+
+    /** A tap beside the open panel and the tray closes it. [position] is in dp. True if it did. */
+    fun closePanelFrom(position: Offset): Boolean {
+        if (panel == null || panelBounds.contains(position) || occupied.contains(position)) return false
+        panel = null
+        return true
     }
 
     fun toggle(which: WritingPanel) {

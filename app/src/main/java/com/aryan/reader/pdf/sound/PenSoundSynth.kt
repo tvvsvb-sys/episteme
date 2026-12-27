@@ -25,8 +25,8 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** Overall level of the design at its normal volume. */
-internal const val DESIGN_GAIN = 0.16f
+/** Overall level at normal volume: a quarter below the first design, for a gentler pen. */
+internal const val DESIGN_GAIN = 0.12f
 
 /** The volume setting that plays at [DESIGN_GAIN]; the rest of the slider is room to go louder. */
 internal const val DESIGN_VOLUME = 0.5f
@@ -40,7 +40,7 @@ private const val NOISE_SECONDS = 2
 
 private const val PITCH_SECONDS = 0.03f
 private const val RATE_SECONDS = 0.04f
-private const val LEVEL_SECONDS = 0.022f
+private const val LEVEL_SECONDS = 0.030f
 private const val QUIET_SECONDS = 0.035f
 private const val VOLUME_SECONDS = 0.010f
 

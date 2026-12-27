@@ -860,7 +860,7 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
                 textDimFactorLight = prefs.getFloat(KEY_APP_TEXT_DIM_FACTOR_LIGHT, prefs.getFloat(KEY_APP_TEXT_DIM_FACTOR, 1.0f)),
                 textDimFactorDark = prefs.getFloat(KEY_APP_TEXT_DIM_FACTOR_DARK, prefs.getFloat(KEY_APP_TEXT_DIM_FACTOR, 1.0f)),
                 seedColor = if (prefs.contains(KEY_APP_SEED_COLOR)) androidx.compose.ui.graphics.Color(prefs.getInt(KEY_APP_SEED_COLOR, 0)) else null,
-                winterThemeEnabled = prefs.getBoolean(KEY_APP_WINTER_THEME_ENABLED, true),
+                winterThemeEnabled = prefs.getBoolean(KEY_APP_WINTER_THEME_ENABLED, false),
                 fontPreference = loadAppFontPreference(prefs),
                 customThemes = loadCustomAppThemes(prefs),
             )
@@ -7529,21 +7529,37 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
         return fileName ?: uri.lastPathSegment
     }
 
-    /** Makes an empty note and opens it like any other book. */
-    fun createNote() {
+    /**
+     * Makes an empty note called [name] and opens it like any other book. It goes into the shelf
+     * [subjectId], or into a new one called [newSubject].
+     */
+    fun createNote(name: String, subjectId: String? = null, newSubject: String? = null) {
         viewModelScope.launch {
-            val file = withContext(Dispatchers.IO) {
+            val note = withContext(Dispatchers.IO) {
                 runCatching {
-                    com.aryan.reader.pdf.pages.writeEmptyNote(appContext, appContext.getString(R.string.note_name)).also { file ->
-                        FileHasher.calculateSha256 { file.inputStream() }
-                            ?.let { com.aryan.reader.pdf.pages.rememberNote(appContext, it) }
-                    }
+                    val file = com.aryan.reader.pdf.pages.writeEmptyNote(appContext, name)
+                    val bookId = requireNotNull(FileHasher.calculateSha256 { file.inputStream() })
+                    com.aryan.reader.pdf.pages.rememberNote(appContext, bookId)
+                    file to bookId
                 }.onFailure { Timber.e(it, "Failed to create a note") }.getOrNull()
             }
-            if (file == null) {
+            if (note == null) {
                 showBanner(appContext.getString(R.string.error_import_file_failed), isError = true)
-            } else {
-                onFileSelected(Uri.fromFile(file))
+                return@launch
+            }
+            val (file, bookId) = note
+            onFileSelected(Uri.fromFile(file))
+            // Its name and subject belong to the library entry, which opening the note makes.
+            repeat(50) {
+                if (bookStore.getFileByBookId(bookId) != null) return@repeat
+                delay(100)
+            }
+            if (bookStore.getFileByBookId(bookId) == null) return@launch
+            updateCustomName(bookId, name)
+            val subject = newSubject?.trim().orEmpty()
+            when {
+                subject.isNotEmpty() -> libraryMutationController.createShelf(subject, setOf(bookId))
+                subjectId != null -> libraryMutationController.addBooksToShelves(setOf(bookId), setOf(subjectId))
             }
         }
     }

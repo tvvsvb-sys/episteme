@@ -7202,6 +7202,8 @@ private class PdfViewerSurfaceState {
     var isPaperPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
     var isLayoutPanelOpen: Boolean by androidx.compose.runtime.mutableStateOf(false)
     var addPicture: () -> Unit = {}
+    var isRenaming: Boolean by androidx.compose.runtime.mutableStateOf(false)
+    var undoWriting: () -> Unit = {}
     val pageInView: Int
         get() = if (displayMode.value == DisplayMode.PAGINATION) currentPaginationDisplayPage() else verticalReaderState.currentPage
 
@@ -9303,6 +9305,17 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         }
     }
 
+    if (surfaceState.isRenaming) {
+        com.aryan.reader.library.RenameNoteDialog(
+            currentName = surfaceState.effectiveReaderBookTitle.orEmpty().removeSuffix(".pdf"),
+            onRename = { name ->
+                surfaceState.isRenaming = false
+                viewModel.updateCustomName(surfaceState.bookId, name)
+            },
+            onDismiss = { surfaceState.isRenaming = false },
+        )
+    }
+
     // Custom Top Bar
     PdfTopBar(
         modifier = Modifier.align(Alignment.TopCenter),
@@ -9444,6 +9457,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         },
         onFullScreen = { surfaceState.showFullScreen(true) },
         onAddPicture = { surfaceState.addPicture() },
+        onRenameNote = { surfaceState.isRenaming = true },
         onShowPageLayouts = { surfaceState.isLayoutPanelOpen = true },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {
@@ -10001,6 +10015,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
     SideEffect { surfaceState.trayRoom = room }
     if (!canWrite) return
     val actions = remember(surfaceState, sounds) { PdfWritingActions(surfaceState, sounds) }
+    SideEffect { surfaceState.undoWriting = actions::undo }
     AnimatedVisibility(visible = !isPageBusy, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         WritingTray(pdfTrayModel(surfaceState, sounds), actions, surfaceState.tray, Modifier, insets.first, insets.second)
     }
@@ -12571,6 +12586,7 @@ private fun PdfViewerReaderSurface(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
             val stylusButtonHoveringState = remember { mutableStateOf(false) }
+            val undoTap = remember { com.aryan.reader.pdf.writing.ThreeFingerTap() }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -12578,8 +12594,22 @@ private fun PdfViewerReaderSurface(
                         awaitPointerEventScope {
                             while (true) {
                                 val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                val isUndo = undoTap.onEvent(
+                                    touches = event.changes.filter { it.type == androidx.compose.ui.input.pointer.PointerType.Touch }
+                                        .map { com.aryan.reader.pdf.writing.TapTouch(it.id.value, it.position, it.pressed) },
+                                    timeMillis = event.changes.firstOrNull()?.uptimeMillis ?: 0L,
+                                    slop = viewConfiguration.touchSlop * 2,
+                                )
+                                if (isUndo) surfaceState.undoWriting()
                                 event.changes.forEach { change ->
                                     if (change.pressed) surfaceState.lastTouch = change.position
+                                    // A finger beside an open panel goes back to the page; the pen just writes on.
+                                    if (change.pressed && !change.previousPressed && !change.type.isPdfPen &&
+                                        surfaceState.tray.closePanelFrom(change.position / density)
+                                    ) {
+                                        surfaceState.penInputPolicy.rejectTouch(change.id.value)
+                                        change.consume()
+                                    }
                                     if (change.pressed && (change.type.isPdfPen || !surfaceState.fingersOnlyRead)) {
                                         surfaceState.tray.onPointerAt(change.position)
                                     }

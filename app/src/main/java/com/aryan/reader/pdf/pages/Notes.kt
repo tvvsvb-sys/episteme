@@ -64,10 +64,17 @@ fun rememberNote(context: Context, bookId: String) {
     prefs.edit { putStringSet(NOTE_IDS_KEY, prefs.getStringSet(NOTE_IDS_KEY, emptySet()).orEmpty() + bookId) }
 }
 
-/** Writes an empty note named after [title] and the time. No two notes have the same bytes, as books are told apart by them. */
-fun writeEmptyNote(context: Context, title: String, now: Date = Date()): File {
+/** What a new note is called until its reader names it. */
+fun suggestedNoteName(title: String, now: Date = Date()): String = "$title ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(now)}"
+
+/** A name that every file system takes. */
+internal fun noteFileName(name: String): String =
+    name.map { if (it.isLetterOrDigit() || it in " -_.()") it else ' ' }.joinToString("").trim().trimEnd('.').take(80).ifBlank { "Note" }
+
+/** Writes an empty note called [name]. No two notes have the same bytes, as books are told apart by them. */
+fun writeEmptyNote(context: Context, name: String): File {
     val folder = File(context.cacheDir, "notes").apply { mkdirs() }
-    val file = File(folder, "$title ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(now)}.pdf")
+    val file = File(folder, "${noteFileName(name)}.pdf")
     val document = PdfDocument()
     try {
         document.finishPage(document.startPage(PdfDocument.PageInfo.Builder(NOTE_WIDTH, NOTE_HEIGHT, 1).create()))

@@ -93,18 +93,18 @@ internal fun WritingPanels(
     if (state.panel == WritingPanel.TOOL && model.tool.hasOptions) optionsTool = model.tool
 
     val toolTitle = stringResource(optionsTool.label)
-    PanelHost(state.panel == WritingPanel.TOOL, toolTitle, 328, buttonOf(TrayItem.Tool(optionsTool)), geometry, space) {
+    PanelHost(state.panel == WritingPanel.TOOL, toolTitle, 328, buttonOf(TrayItem.Tool(optionsTool)), geometry, space, state) {
         ToolOptions(optionsTool, model, actions)
     }
     val allPens = stringResource(R.string.writing_all_pens)
-    PanelHost(state.panel == WritingPanel.ALL_PENS, allPens, 590, buttonOf(TrayItem.AllPens), geometry, space) {
+    PanelHost(state.panel == WritingPanel.ALL_PENS, allPens, 590, buttonOf(TrayItem.AllPens), geometry, space, state) {
         AllPens(model, columns = if (space.isSmall) 3 else 5) {
             state.panel = null
             actions.pickTool(it)
         }
     }
     val settings = stringResource(R.string.writing_settings)
-    PanelHost(state.panel == WritingPanel.SETTINGS, settings, 328, buttonOf(TrayItem.Settings), geometry, space) {
+    PanelHost(state.panel == WritingPanel.SETTINGS, settings, 328, buttonOf(TrayItem.Settings), geometry, space, state) {
         WritingSettingsPanel(model.settings, actions::changeSettings)
     }
 }
@@ -117,6 +117,7 @@ private fun PanelHost(
     button: Rect,
     tray: TrayGeometry,
     space: TraySpace,
+    state: WritingTrayState,
     content: @Composable () -> Unit,
 ) {
     val motion = EpistemeDesign.motion
@@ -135,7 +136,7 @@ private fun PanelHost(
     Column(
         Modifier
             .testTag("WritingPanel")
-            .panelPlacement(width, button, tray, space) { progress.value }
+            .panelPlacement(width, button, tray, space, { if (isOpen) state.panelBounds = it }) { progress.value }
             .semantics { paneTitle = title }
             .blockTouches(isOpen)
             .floatingPanel(24.dp) { it.solid }
@@ -149,6 +150,7 @@ private fun Modifier.panelPlacement(
     button: Rect,
     tray: TrayGeometry,
     space: TraySpace,
+    onPlaced: (Rect) -> Unit,
     progress: () -> Float,
 ): Modifier = layout { measurable, constraints ->
     val limits = Constraints(
@@ -160,6 +162,7 @@ private fun Modifier.panelPlacement(
     val placeable = measurable.measure(limits)
     val size = Size(placeable.width / density, placeable.height / density)
     val place = placeTrayPanel(button, tray.bounds, size, space, tray.edge)
+    onPlaced(Rect(place.offset, size))
     layout(constraints.maxWidth, constraints.maxHeight) {
         placeable.placeWithLayer(IntOffset(place.offset.x.dp.roundToPx(), place.offset.y.dp.roundToPx())) {
             val shown = progress()

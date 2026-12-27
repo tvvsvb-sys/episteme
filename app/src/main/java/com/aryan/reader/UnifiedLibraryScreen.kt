@@ -625,9 +625,22 @@ fun UnifiedLibraryScreen(
         },
         choose = ::chooseFrom,
     )
+    var isNamingNote by remember { mutableStateOf(false) }
+    if (isNamingNote) {
+        val title = stringResource(R.string.note_name)
+        com.aryan.reader.library.NewNoteDialog(
+            suggestedName = remember { com.aryan.reader.pdf.pages.suggestedNoteName(title) },
+            subjects = uiState.shelves.filter { it.type == com.aryan.reader.shared.ShelfType.MANUAL }.map { it.id to it.name },
+            onCreate = { name, subjectId, newSubject ->
+                isNamingNote = false
+                viewModel.createNote(name, subjectId, newSubject)
+            },
+            onDismiss = { isNamingNote = false },
+        )
+    }
     val addMenu: @Composable (Boolean, () -> Unit) -> Unit = { expanded, onDismiss ->
         LibraryPopover(expanded, onDismiss, width = 230.dp) {
-            PopoverRow(stringResource(R.string.note_new), { onDismiss(); viewModel.createNote() }, icon = LibraryIcons.Note)
+            PopoverRow(stringResource(R.string.note_new), { onDismiss(); isNamingNote = true }, icon = LibraryIcons.Note)
             PopoverRow(stringResource(R.string.library_choose_files), { onDismiss(); importFiles() }, icon = LibraryIcons.File)
             PopoverRow(stringResource(R.string.fab_add_folder), { onDismiss(); addFolder() }, icon = LibraryIcons.Folders)
         }
@@ -804,7 +817,7 @@ fun UnifiedLibraryScreen(
                                 if (layout != LibraryLayout.COMPACT) {
                                     LibraryPill(
                                         stringResource(R.string.note_new),
-                                        viewModel::createNote,
+                                        { isNamingNote = true },
                                         Modifier.testTag("UnifiedLibraryNewNote"),
                                         icon = LibraryIcons.Note,
                                     )
