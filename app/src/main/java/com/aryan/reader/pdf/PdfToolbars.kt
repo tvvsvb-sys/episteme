@@ -27,6 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,6 +126,10 @@ internal fun PdfTopBar(
     bookTitle: String,
     onTurnPage: (direction: Int) -> Unit,
     onShowWritingSettings: () -> Unit,
+    isNote: Boolean,
+    showsTwoPages: Boolean,
+    onToggleTwoPages: () -> Unit,
+    onFullScreen: () -> Unit,
     onOpenSplit: (() -> Unit)? = null,
     onShowThemePanel: () -> Unit,
     onShowBrightnessControl: () -> Unit,
@@ -182,6 +189,10 @@ internal fun PdfTopBar(
 
         EpistemeDesign {
             val isCompact = LocalConfiguration.current.screenWidthDp < 620
+            // Keeps the clock readable over the page.
+            if (topBarPadding > 0.dp) {
+                Spacer(Modifier.fillMaxWidth().height(topBarPadding).background(EpistemeDesign.colors.deskTop.copy(alpha = 0.92f)))
+            }
             Column(modifier = Modifier.fillMaxWidth().padding(top = topBarPadding)) {
                 com.aryan.reader.shared.ui.SharedPdfTopToolbarRow {
                     if (searchState.isSearchActive) {
@@ -225,7 +236,14 @@ internal fun PdfTopBar(
                                     .widthIn(max = if (isCompact) 96.dp else 240.dp)
                                     .testTag("PageNumberIndicator")
                             )
-                            if (hasPages) ReaderBarButton(WritingIcon.PAGE_RIGHT, R.string.reader_next_page) { onTurnPage(1) }
+                            if (hasPages) {
+                                // A note grows at its end.
+                                if (isNote && currentPageForDisplay >= pagerStatePageCount - 1) {
+                                    ReaderBarButton(WritingIcon.ADD_PAGE, R.string.note_add_page, onInsertPage)
+                                } else {
+                                    ReaderBarButton(WritingIcon.PAGE_RIGHT, R.string.reader_next_page) { onTurnPage(1) }
+                                }
+                            }
                         }
                         if (!isCompact) {
                             Text(
@@ -237,9 +255,21 @@ internal fun PdfTopBar(
                                 modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                             )
                         }
-                        Box(Modifier.weight(if (isCompact) 1f else 1.2f).padding(start = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                        BoxWithConstraints(Modifier.weight(if (isCompact) 1f else 1.2f).padding(start = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                        // Whole buttons only, never half of one to scroll to; the menu lists the others.
+                        val isOwnOrder = toolOrder != defaultPdfToolOrder()
+                        val orderedTools = if (isCompact && !isOwnOrder) {
+                            topToolbarTools.sortedBy { writingToolsFirst.indexOf(it).let { i -> if (i < 0) writingToolsFirst.size else i } }
+                        } else {
+                            topToolbarTools
+                        }
+                        val fixedButtons = if (isCompact) 2 else 4
+                        val barTools = orderedTools.take((((maxWidth.value - 4f) / 48f).toInt() - fixedButtons).coerceAtLeast(0))
                         ReaderBarPanel {
-                        if (!isCompact) ReaderBarButton(WritingIcon.SETTINGS, R.string.writing_settings, onShowWritingSettings)
+                        if (!isCompact) {
+                            ReaderBarButton(WritingIcon.SETTINGS, R.string.writing_settings, onShowWritingSettings)
+                            ReaderBarButton(WritingIcon.TWO_PAGES, R.string.reader_two_pages, onToggleTwoPages)
+                        }
 
                         if (hasTopToolbarContent) {
                             val topToolbarScrollState = rememberScrollState()
@@ -257,14 +287,7 @@ internal fun PdfTopBar(
                                     modifier = Modifier.horizontalScroll(topToolbarScrollState),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // Narrow bars show only the first few, so writing comes first there.
-                                    val isOwnOrder = toolOrder != defaultPdfToolOrder()
-                                    val shownTools = if (isCompact && !isOwnOrder) {
-                                        topToolbarTools.sortedBy { writingToolsFirst.indexOf(it).let { i -> if (i < 0) writingToolsFirst.size else i } }
-                                    } else {
-                                        topToolbarTools
-                                    }
-                                    shownTools.forEach { tool ->
+                                    barTools.forEach { tool ->
                                         when (tool) {
                                             PdfReaderTool.THEME -> TooltipIconButton(
                                                 text = stringResource(R.string.paper_title),
@@ -400,6 +423,7 @@ internal fun PdfTopBar(
                             }
                         }
 
+                        ReaderBarButton(WritingIcon.FULL_SCREEN, R.string.reader_full_screen, onFullScreen)
                         Box {
                             val overflowMenuState = com.aryan.reader.shared.ui.rememberSharedReaderOverflowMenuState()
                             var showMoreMenu by overflowMenuState.menuExpanded
@@ -407,58 +431,39 @@ internal fun PdfTopBar(
                             var showReadingModeExpanded by overflowMenuState.readingModeExpanded
                             var showTtsSettingsExpanded by overflowMenuState.ttsSettingsExpanded
                             var showFileActionsExpanded by overflowMenuState.fileActionsExpanded
-                            TooltipIconButton(
-                                text = stringResource(R.string.tooltip_more_options),
-                                description = stringResource(R.string.tooltip_more_options_desc),
-                                onClick = overflowMenuState::open,
-                            ) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.tooltip_more_options))
+                            var menuButton by remember { mutableStateOf(Rect.Zero) }
+                            Box(Modifier.onGloballyPositioned { menuButton = it.boundsInWindow() }) {
+                                ReaderBarButton(WritingIcon.MORE, R.string.tooltip_more_options, overflowMenuState::open)
                             }
 
-                            com.aryan.reader.shared.ui.SharedReaderOverflowMenu(
-                                title = stringResource(R.string.tooltip_more_options),
-                                state = overflowMenuState,
-                            ) {
-                                val hiddenToolbarTools = toolOrder.filter { isPdfToolbarPlacementTool(it) && hiddenTools.contains(it.name) }
-                                val showTtsVoiceSettings = !hiddenTools.contains(PdfReaderTool.TTS_SETTINGS.name)
-                                val showTtsReplacements = !hiddenTools.contains(PdfReaderTool.TTS_REPLACEMENTS.name)
-                                val showShareAction = !hiddenTools.contains(PdfReaderTool.SHARE.name)
-                                val showSaveCopyAction = effectiveFileType == FileType.PDF && !hiddenTools.contains(PdfReaderTool.SAVE_COPY.name)
-                                val showPrintAction = effectiveFileType == FileType.PDF && canPrintDocument && !hiddenTools.contains(PdfReaderTool.PRINT.name)
-                                com.aryan.reader.shared.ui.SharedReaderOverflowSectionList(
-                                    sections = pdfOverflowMenuSections(
-                                        hiddenTools = hiddenTools,
-                                        hasHiddenToolbarTools = hiddenToolbarTools.isNotEmpty(),
-                                        isPro = BuildConfig.IS_PRO,
-                                        effectiveFileType = effectiveFileType,
-                                        canPrintDocument = canPrintDocument,
-                                    ),
-                                ) { section ->
-                                    when (section) {
-                                        PdfOverflowMenuSection.CUSTOMIZE_TOOLBAR -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
-                                                text = { Text(stringResource(R.string.title_customize_toolbar)) },
-                                                onClick = { showMoreMenu = false; onShowCustomizeTools() },
-                                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.title_customize_toolbar), modifier = Modifier.size(20.dp)) }
-                                            )
+                            ReaderMenu(showMoreMenu, menuButton, onDismiss = overflowMenuState::dismiss) {
+                                ReaderMenuTiles {
+                                    ReaderMenuTile(WritingIcon.TWO_PAGES, R.string.reader_two_pages, isOn = showsTwoPages) {
+                                        showMoreMenu = false
+                                        onToggleTwoPages()
+                                    }
+                                    ReaderMenuTile(WritingIcon.FULL_SCREEN, R.string.reader_full_screen) {
+                                        showMoreMenu = false
+                                        onFullScreen()
+                                    }
+                                    if (isNote) {
+                                        ReaderMenuTile(WritingIcon.EXPORT, R.string.note_export_pdf) {
+                                            showMoreMenu = false
+                                            onSaveCopy()
                                         }
-                                        PdfOverflowMenuSection.HIDDEN_TOOLS -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
-                                                text = { Text(stringResource(R.string.toolbar_hidden_tools_menu)) },
-                                                onClick = { showHiddenToolsExpanded = !showHiddenToolsExpanded },
-                                                leadingIcon = {
-                                                    Icon(com.aryan.reader.shared.ui.SharedReaderIcons.Handyman, contentDescription = null, modifier = Modifier.size(20.dp))
-                                                },
-                                                trailingIcon = {
-                                                    Icon(
-                                                        Icons.Default.ArrowDropDown,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.rotate(if (showHiddenToolsExpanded) 180f else 0f)
-                                                    )
-                                                }
-                                            )
-                                            if (showHiddenToolsExpanded) {
-                                                hiddenToolbarTools.forEach { tool ->
+                                    }
+                                    if (onOpenSplit != null) {
+                                        ReaderMenuTile(WritingIcon.SPLIT, R.string.reader_split_view) {
+                                            showMoreMenu = false
+                                            onOpenSplit()
+                                        }
+                                    }
+                                    ReaderMenuTile(WritingIcon.BOOKMARK, R.string.content_desc_bookmark, isOn = isBookmarked) {
+                                        showMoreMenu = false
+                                        onToggleBookmark()
+                                    }
+                                }
+                                val toolRow: @Composable (PdfReaderTool) -> Unit = { tool ->
                                                     HiddenPdfToolMenuItem(
                                                         tool = tool,
                                                         isTtsPlayingOrLoading = isTtsPlayingOrLoading,
@@ -486,18 +491,60 @@ internal fun PdfTopBar(
                                                         onToggleTts = onToggleTts,
                                                         onShowScreenOrientation = onShowScreenOrientation
                                                     )
+                                }
+                                // What does not fit in the bar, by name. Split view has its tile above.
+                                (topToolbarTools - barTools.toSet() - PdfReaderTool.SPLIT_VIEW).forEach { toolRow(it) }
+                                val hiddenToolbarTools = toolOrder.filter { isPdfToolbarPlacementTool(it) && hiddenTools.contains(it.name) }
+                                val showTtsVoiceSettings = !hiddenTools.contains(PdfReaderTool.TTS_SETTINGS.name)
+                                val showTtsReplacements = !hiddenTools.contains(PdfReaderTool.TTS_REPLACEMENTS.name)
+                                val showShareAction = !hiddenTools.contains(PdfReaderTool.SHARE.name)
+                                val showSaveCopyAction = effectiveFileType == FileType.PDF && !hiddenTools.contains(PdfReaderTool.SAVE_COPY.name)
+                                val showPrintAction = effectiveFileType == FileType.PDF && canPrintDocument && !hiddenTools.contains(PdfReaderTool.PRINT.name)
+                                ReaderMenuSections(
+                                    sections = pdfOverflowMenuSections(
+                                        hiddenTools = hiddenTools,
+                                        hasHiddenToolbarTools = hiddenToolbarTools.isNotEmpty(),
+                                        isPro = BuildConfig.IS_PRO,
+                                        effectiveFileType = effectiveFileType,
+                                        canPrintDocument = canPrintDocument,
+                                    ),
+                                ) { section ->
+                                    when (section) {
+                                        PdfOverflowMenuSection.CUSTOMIZE_TOOLBAR -> {
+                                            ReaderMenuRow(
+                                                text = { Text(stringResource(R.string.title_customize_toolbar)) },
+                                                onClick = { showMoreMenu = false; onShowCustomizeTools() },
+                                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.title_customize_toolbar), modifier = Modifier.size(20.dp)) }
+                                            )
+                                        }
+                                        PdfOverflowMenuSection.HIDDEN_TOOLS -> {
+                                            ReaderMenuRow(
+                                                text = { Text(stringResource(R.string.toolbar_hidden_tools_menu)) },
+                                                onClick = { showHiddenToolsExpanded = !showHiddenToolsExpanded },
+                                                leadingIcon = {
+                                                    Icon(com.aryan.reader.shared.ui.SharedReaderIcons.Handyman, contentDescription = null, modifier = Modifier.size(20.dp))
+                                                },
+                                                trailingIcon = {
+                                                    Icon(
+                                                        Icons.Default.ArrowDropDown,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.rotate(if (showHiddenToolsExpanded) 180f else 0f)
+                                                    )
                                                 }
+                                            )
+                                            if (showHiddenToolsExpanded) {
+                                                hiddenToolbarTools.forEach { toolRow(it) }
                                             }
                                         }
                                         PdfOverflowMenuSection.FILE_INFO -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.file_information)) },
                                                 onClick = { showMoreMenu = false; onShowFileInfo() },
                                                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(20.dp)) }
                                             )
                                         }
                                         PdfOverflowMenuSection.OCR_LANGUAGE -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_ocr_language)) },
                                                 onClick = { showMoreMenu = false; onShowOcrLanguage() },
                                                 leadingIcon = {
@@ -506,14 +553,14 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.VISUAL_OPTIONS -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_visual_options)) },
                                                 onClick = { showMoreMenu = false; onShowVisualOptions() },
                                                 leadingIcon = { Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(20.dp)) }
                                             )
                                         }
                                         PdfOverflowMenuSection.READING_MODE -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_change_reading_mode)) },
                                                 onClick = { showReadingModeExpanded = !showReadingModeExpanded },
                                                 leadingIcon = {
@@ -528,13 +575,13 @@ internal fun PdfTopBar(
                                                 }
                                             )
                                             if (showReadingModeExpanded) {
-                                                com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                ReaderMenuRow(
                                                     text = { Text(stringResource(R.string.menu_reading_mode_vertical)) },
                                                     enabled = !isTtsSessionActive,
                                                     onClick = { onChangeDisplayMode(DisplayMode.VERTICAL_SCROLL); showMoreMenu = false },
                                                     trailingIcon = { if (displayMode == DisplayMode.VERTICAL_SCROLL) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.content_desc_selected)) }
                                                 )
-                                                com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                ReaderMenuRow(
                                                     text = { Text(stringResource(R.string.menu_reading_mode_paginated)) },
                                                     enabled = !isTtsSessionActive,
                                                     onClick = {
@@ -548,7 +595,7 @@ internal fun PdfTopBar(
                                                         }
                                                     }
                                                 )
-                                                com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                ReaderMenuRow(
                                                     text = { Text(stringResource(R.string.menu_right_to_left_pagination)) },
                                                     enabled = !isTtsSessionActive,
                                                     onClick = {
@@ -565,7 +612,7 @@ internal fun PdfTopBar(
                                             }
                                         }
                                         PdfOverflowMenuSection.TAP_TO_TURN -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetSwitchRow(
+                                            ReaderMenuSwitch(
                                                 title = stringResource(R.string.menu_tap_to_turn_pages),
                                                 icon = com.aryan.reader.shared.ui.SharedReaderIcons.TouchApp,
                                                 checked = tapToNavigateEnabled,
@@ -574,7 +621,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.PAGE_TURN_ANIM -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetSwitchRow(
+                                            ReaderMenuSwitch(
                                                 title = stringResource(R.string.menu_realistic_page_turns),
                                                 icon = com.aryan.reader.shared.ui.SharedReaderIcons.PageTurn,
                                                 checked = pageTurnAnimationEnabled,
@@ -583,7 +630,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.KEEP_SCREEN_ON -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetSwitchRow(
+                                            ReaderMenuSwitch(
                                                 title = stringResource(R.string.menu_keep_screen_on),
                                                 icon = com.aryan.reader.shared.ui.SharedReaderIcons.KeepScreenOn,
                                                 checked = isKeepScreenOn,
@@ -591,7 +638,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.AUTO_SCROLL -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_auto_scroll)) },
                                                 enabled = !isTtsSessionActive && displayMode == DisplayMode.VERTICAL_SCROLL,
                                                 onClick = { showMoreMenu = false; onStartAutoScroll() },
@@ -601,7 +648,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.TTS_SETTINGS -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_tts_settings)) },
                                                 onClick = { showTtsSettingsExpanded = !showTtsSettingsExpanded },
                                                 leadingIcon = { Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(20.dp)) },
@@ -615,7 +662,7 @@ internal fun PdfTopBar(
                                             )
                                             if (showTtsSettingsExpanded) {
                                                 if (showTtsVoiceSettings) {
-                                                    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                    ReaderMenuRow(
                                                         text = { Text(stringResource(R.string.menu_tts_voice_settings)) },
                                                         enabled = !isTtsSessionActive,
                                                         onClick = { showMoreMenu = false; onShowTtsSettings() },
@@ -623,7 +670,7 @@ internal fun PdfTopBar(
                                                     )
                                                 }
                                                 if (showTtsReplacements) {
-                                                    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                    ReaderMenuRow(
                                                         text = { Text(stringResource(R.string.menu_tts_word_replacements)) },
                                                         onClick = { showMoreMenu = false; onShowTtsReplacements() },
                                                         leadingIcon = { Icon(Icons.Default.GraphicEq, contentDescription = null, modifier = Modifier.size(20.dp)) }
@@ -632,7 +679,7 @@ internal fun PdfTopBar(
                                             }
                                         }
                                         PdfOverflowMenuSection.BOOKMARK -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(if (isBookmarked) stringResource(R.string.menu_remove_bookmark) else stringResource(R.string.menu_bookmark_this_page)) },
                                                 onClick = { showMoreMenu = false; onToggleBookmark() },
                                                 leadingIcon = {
@@ -641,7 +688,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.PAGE_MANAGEMENT -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_insert_blank_page)) },
                                                 onClick = { showMoreMenu = false; onInsertPage() },
                                                 leadingIcon = {
@@ -649,18 +696,18 @@ internal fun PdfTopBar(
                                                 }
                                             )
                                             if (canDeletePage) {
-                                                com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                ReaderMenuRow(
                                                     text = { Text(stringResource(R.string.menu_delete_page)) },
                                                     onClick = { showMoreMenu = false; onDeletePage() },
                                                     leadingIcon = {
                                                         Icon(painterResource(id = R.drawable.delete), contentDescription = null, modifier = Modifier.size(20.dp))
                                                     },
-                                                    colors = MenuDefaults.itemColors(textColor = MaterialTheme.colorScheme.error)
+                                                    isWarning = true
                                                 )
                                             }
                                         }
                                         PdfOverflowMenuSection.REFLOW -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(when { isReflowingThisBook -> stringResource(R.string.generating_text_view); hasReflowFile -> stringResource(R.string.action_open_text_view); else -> stringResource(R.string.action_generate_text_view) }) },
                                                 enabled = isPdfDocumentLoaded && !isReflowingThisBook,
                                                 onClick = { showMoreMenu = false; onReflowAction() },
@@ -668,7 +715,7 @@ internal fun PdfTopBar(
                                             )
                                         }
                                         PdfOverflowMenuSection.FILE_ACTIONS -> {
-                                            com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                            ReaderMenuRow(
                                                 text = { Text(stringResource(R.string.menu_share_save_print)) },
                                                 onClick = { showFileActionsExpanded = !showFileActionsExpanded },
                                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
@@ -682,21 +729,21 @@ internal fun PdfTopBar(
                                             )
                                             if (showFileActionsExpanded) {
                                                 if (showShareAction) {
-                                                    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                    ReaderMenuRow(
                                                         text = { Text(stringResource(R.string.action_share)) },
                                                         onClick = { showMoreMenu = false; onShare() },
                                                         leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }
                                                     )
                                                 }
                                                 if (showSaveCopyAction) {
-                                                    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                    ReaderMenuRow(
                                                         text = { Text(stringResource(R.string.action_save_copy_to_device)) },
                                                         onClick = { showMoreMenu = false; onSaveCopy() },
                                                         leadingIcon = { Icon(Icons.Default.Save, contentDescription = null) }
                                                     )
                                                 }
                                                 if (showPrintAction) {
-                                                    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+                                                    ReaderMenuRow(
                                                         text = { Text(stringResource(R.string.action_print)) },
                                                         onClick = { showMoreMenu = false; onPrint() },
                                                         leadingIcon = { Icon(painterResource(id = R.drawable.print), contentDescription = null, modifier = Modifier.size(20.dp)) }
@@ -774,7 +821,7 @@ private fun HiddenPdfToolMenuItem(
         PdfReaderTool.SPLIT_VIEW -> onOpenSplit != null
         else -> true
     }
-    com.aryan.reader.shared.ui.SharedReaderToolSheetRowItem(
+    ReaderMenuRow(
         text = { Text(stringResource(tool.titleRes)) },
         enabled = enabled,
         onClick = {

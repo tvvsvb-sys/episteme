@@ -103,8 +103,8 @@ private fun SearchField(search: LibrarySearch, focused: Boolean, onFocus: (Boole
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = EpistemeSizes.button).clip(CircleShape).background(colors.panel)
-                    .border(if (focused) 2.5.dp else 1.dp, if (focused) colors.accent else colors.edge, CircleShape)
+                Modifier.fillMaxWidth().heightIn(min = EpistemeSizes.button).librarySoft(CircleShape)
+                    .then(if (focused) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier)
                     .padding(start = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -131,8 +131,7 @@ private fun SearchField(search: LibrarySearch, focused: Boolean, onFocus: (Boole
 private fun InsideBooksSwitch(search: LibrarySearch) {
     val colors = libraryColors
     Row(
-        Modifier.padding(top = 10.dp).widthIn(max = 330.dp).fillMaxWidth().clip(CircleShape).background(colors.panel)
-            .border(1.dp, colors.edge, CircleShape)
+        Modifier.padding(top = 10.dp).widthIn(max = 330.dp).fillMaxWidth().librarySoft(CircleShape)
             .toggleable(search.insideBooks, role = Role.Switch, onValueChange = search.onInsideBooks)
             .heightIn(min = EpistemeSizes.button)
             .padding(start = 16.dp, end = 10.dp)

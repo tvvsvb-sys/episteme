@@ -331,8 +331,10 @@ import com.aryan.reader.saveCustomThemes
 import com.aryan.reader.saveGlobalTextureTransparency
 import com.aryan.reader.pdf.pages.AS_PRINTED_THEME_ID
 import com.aryan.reader.pdf.pages.BookPaperPopover
+import com.aryan.reader.pdf.pages.PageColors
 import com.aryan.reader.pdf.pages.bookPaperTheme
 import com.aryan.reader.pdf.pages.bookTextureAlpha
+import com.aryan.reader.pdf.view.FullScreenControls
 import com.aryan.reader.pdf.view.ZoomPill
 import com.aryan.reader.pdf.writing.WritingPanel
 import com.aryan.reader.shared.pdf.SharedPagePaper
@@ -888,7 +890,7 @@ private fun PdfTopOverlayInsetDriver(surfaceState: PdfViewerSurfaceState) {
     val systemUiMode by surfaceState.systemUiMode
     val statusBarHeightDp by surfaceState.statusBarHeightDp
     val isPdfTabStripVisible by surfaceState.isPdfTabStripVisible
-    val showStandardBars = showBars && !surfaceState.isTextToolInUse
+    val showStandardBars = showBars && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val isSplitPane = surfaceState.isSplitPane
     val targetTopOverlayInset = remember(
@@ -941,7 +943,7 @@ private fun PdfScrollLimitDriver(surfaceState: PdfViewerSurfaceState) {
     val showBars by surfaceState.showBars
     val isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
     val trayRoom = surfaceState.trayRoom.scroll.dp
-    val showStandardBars = showBars && !surfaceState.isTextToolInUse
+    val showStandardBars = showBars && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     val imeHeight = WindowInsets.ime.getBottom(density)
     val bottomScrollLimitPx = remember(
@@ -1160,7 +1162,7 @@ private fun PdfViewerScreenContent(
     // Keep all chrome visibility derived from the state this composable observes. The setup
     // sibling also computes this value for system UI effects, but its plain bridge snapshot can
     // otherwise lag behind a document tap during the same frame.
-    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
+    val showStandardBars = showBars && !surfaceState.isFullScreen && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by surfaceState.readerBrightnessSettings
@@ -5772,6 +5774,7 @@ private fun PdfViewerScreenOverlays(surfaceState: PdfViewerSurfaceState) {
                 pendingPaginationSpreadRestorePage = currentPage
                 pdfPageSpreadMode = mode
                 savePdfPageSpreadMode(context, mode)
+                savePdfPageViewChosen(context)
             },
             onFirstPageStandaloneInSpreadChange = { enabled ->
                 pendingPaginationSpreadRestorePage = currentPage
@@ -6289,7 +6292,7 @@ private fun PdfViewerDocumentSetup(
     }
 
     val window = (view.context as? Activity)?.window
-    val showStandardBars = showBars && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
+    val showStandardBars = showBars && !surfaceState.isFullScreen && !writingHidesBars(isEditMode, toolSettings.getActiveTool())
     val showTopBar = showStandardBars && isTopToolbarEnabled
     val showBottomBar = showStandardBars && isBottomToolbarEnabled
     var readerBrightnessSettings by remember { mutableStateOf(loadReaderBrightnessSettings(context)) }
@@ -7211,8 +7214,49 @@ private class PdfViewerSurfaceState {
         resetZoomTrigger.value = System.currentTimeMillis()
     }
 
-    fun changeBookPaper(paper: SharedPagePaper?) {
-        val themeId = paper?.theme?.id ?: AS_PRINTED_THEME_ID
+    var isFullScreen: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var modeBeforeFullScreen: Pair<SystemUiMode, Boolean>? = null
+
+    /** Only the page, the pen button and a way back. The settings it replaces for now return on leaving. */
+    fun showFullScreen(isOn: Boolean) {
+        if (isOn == isFullScreen) return
+        if (isOn) {
+            modeBeforeFullScreen = systemUiMode.value to isDockMinimized.value
+            systemUiMode.value = SystemUiMode.HIDDEN
+            isDockMinimized.value = true
+            tray.panel = null
+        } else {
+            modeBeforeFullScreen?.let { (mode, isFolded) ->
+                systemUiMode.value = mode
+                isDockMinimized.value = isFolded
+            }
+            modeBeforeFullScreen = null
+        }
+        isFullScreen = isOn
+    }
+
+    val showsTwoPages: Boolean
+        get() = displayMode.value == DisplayMode.PAGINATION &&
+            pdfPageSpreadMode.value == com.aryan.reader.shared.reader.ReaderPageSpreadMode.TWO_PAGE
+
+    /** Two pages side by side like an open book, or one. Both turn pages instead of scrolling. */
+    fun showTwoPages(isOn: Boolean) {
+        val isPageView = displayMode.value == DisplayMode.PAGINATION
+        pendingPaginationSpreadRestorePage.value =
+            if (isPageView) currentPaginationDisplayPage() else verticalReaderState.currentPage
+        pdfPageSpreadMode.value = if (isOn) {
+            com.aryan.reader.shared.reader.ReaderPageSpreadMode.TWO_PAGE
+        } else {
+            com.aryan.reader.shared.reader.ReaderPageSpreadMode.SINGLE
+        }
+        displayMode.value = DisplayMode.PAGINATION
+    }
+
+    fun changeBookPaper(paper: SharedPagePaper?) = changePageColors(paper?.theme?.id ?: AS_PRINTED_THEME_ID)
+
+    /** Kept for this book alone when its reader asked for that. */
+    fun changePageColors(themeId: String) {
         currentThemeId.value = themeId
         if (loadPdfThemeIsLocal(context, bookId)) savePdfLocalThemeId(context, bookId, themeId) else savePdfThemeId(context, themeId)
     }
@@ -8979,7 +9023,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         // can otherwise lag behind a tap handled by the document viewport.
         var isTopToolbarEnabled by surfaceState.isTopToolbarEnabled
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
         val showTopBar = showStandardBars && isTopToolbarEnabled
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         LaunchedEffect(showBars, isEditMode, ownsPaneGlobals) {
@@ -9367,7 +9411,20 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
                 savePageTurnAnimationSetting(context, pageTurnAnimationEnabled)
             }
         },
-        onChangeDisplayMode = { if (ownsPaneGlobals) displayMode = it },
+        onChangeDisplayMode = {
+            if (ownsPaneGlobals) {
+                displayMode = it
+                savePdfPageViewChosen(context)
+            }
+        },
+        isNote = remember(surfaceState.bookId) { com.aryan.reader.pdf.pages.isNote(surfaceState.context, surfaceState.bookId) },
+        showsTwoPages = surfaceState.showsTwoPages,
+        onToggleTwoPages = {
+            surfaceState.showTwoPages(!surfaceState.showsTwoPages)
+            savePdfPageSpreadMode(context, surfaceState.pdfPageSpreadMode.value)
+            savePdfPageViewChosen(context)
+        },
+        onFullScreen = { surfaceState.showFullScreen(true) },
         onSetRightToLeftPagination = { enabled ->
             if (ownsPaneGlobals) {
                 rightToLeftPagination = enabled
@@ -9743,7 +9800,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showBubbleZoomDownloadDialog by surfaceState.showBubbleZoomDownloadDialog
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isHighlightingLoading by surfaceState.isHighlightingLoading
         val isOss = surfaceState.isOss
@@ -9927,8 +9984,71 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfWritin
     AnimatedVisibility(visible = !isPageBusy, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         WritingTray(pdfTrayModel(surfaceState, sounds), actions, surfaceState.tray, Modifier, insets.first, insets.second)
     }
+    if (!surfaceState.isSplitPane) AutomaticTwoPages(surfaceState)
+    if (surfaceState.isFullScreen) {
+        FullScreenControls(
+            isWriting = surfaceState.tray.isWriting,
+            hasPageArrows = surfaceState.displayMode.value == DisplayMode.PAGINATION,
+            onLeave = { surfaceState.showFullScreen(false) },
+            onTurn = surfaceState::turnHeldPage,
+        )
+        androidx.activity.compose.BackHandler { surfaceState.showFullScreen(false) }
+    }
     // Last, so that the tray does not cover it.
     BookPaperLayer(surfaceState)
+}
+
+/** A tablet held sideways shows two pages, until the reader chooses how pages are shown. */
+@Composable
+private fun AutomaticTwoPages(surfaceState: PdfViewerSurfaceState) {
+    val screen = androidx.compose.ui.platform.LocalConfiguration.current
+    val isTablet = screen.smallestScreenWidthDp >= 600
+    val isWide = screen.screenWidthDp > screen.screenHeightDp
+    LaunchedEffect(isTablet, isWide) {
+        if (!isTablet || loadPdfPageViewChosen(surfaceState.context)) return@LaunchedEffect
+        if (isWide != surfaceState.showsTwoPages) surfaceState.showTwoPages(isWide)
+    }
+}
+
+/** Everything about page colours that is not paper, for the lower part of the Paper panel. */
+@Composable
+private fun rememberPageColors(surfaceState: PdfViewerSurfaceState): PageColors {
+    val context = surfaceState.context
+    val bookId = surfaceState.bookId
+    var isForThisBook by remember(bookId) { mutableStateOf(loadPdfThemeIsLocal(context, bookId)) }
+    return PageColors(
+        themeId = surfaceState.currentThemeId.value,
+        ownThemes = surfaceState.customThemes.value,
+        reverseMode = surfaceState.reverseColorMode.value,
+        keepsPictures = surfaceState.excludeImages.value,
+        isForThisBook = isForThisBook,
+        onPick = surfaceState::changePageColors,
+        onReverseMode = {
+            surfaceState.reverseColorMode.value = it
+            if (isForThisBook) savePdfLocalReverseColorMode(context, bookId, it.id) else com.aryan.reader.savePdfReverseColorMode(context, it)
+        },
+        onKeepPictures = {
+            surfaceState.excludeImages.value = it
+            if (isForThisBook) savePdfLocalExcludeImages(context, bookId, it) else com.aryan.reader.saveExcludeImages(context, it)
+        },
+        onForThisBook = { isOn ->
+            if (isOn) {
+                savePdfLocalThemeId(context, bookId, surfaceState.currentThemeId.value)
+                savePdfLocalReverseColorMode(context, bookId, surfaceState.reverseColorMode.value.id)
+                savePdfLocalExcludeImages(context, bookId, surfaceState.excludeImages.value)
+            } else {
+                surfaceState.currentThemeId.value = loadPdfThemeId(context)
+                surfaceState.reverseColorMode.value = com.aryan.reader.loadPdfReverseColorMode(context)
+                surfaceState.excludeImages.value = com.aryan.reader.loadExcludeImages(context)
+            }
+            isForThisBook = isOn
+            savePdfThemeIsLocal(context, bookId, isOn)
+        },
+        onOwnThemes = {
+            surfaceState.customThemes.value = it
+            saveCustomThemes(context, it)
+        },
+    )
 }
 
 /** The Paper panel, growing out of the button that opened it. */
@@ -9941,10 +10061,7 @@ private fun BookPaperLayer(surfaceState: PdfViewerSurfaceState) {
         anchor = button,
         paper = SharedPagePaper.fromThemeId(surfaceState.currentThemeId.value),
         onChange = surfaceState::changeBookPaper,
-        onMoreColors = {
-            surfaceState.isPaperPanelOpen = false
-            surfaceState.showThemePanel.value = true
-        },
+        colors = rememberPageColors(surfaceState),
         onDismiss = { surfaceState.isPaperPanelOpen = false },
     )
 }
@@ -9952,7 +10069,7 @@ private fun BookPaperLayer(surfaceState: PdfViewerSurfaceState) {
 /** What the reader's bars and the system take at the top and at the bottom. */
 @Composable
 private fun pdfTrayInsets(surfaceState: PdfViewerSurfaceState): Pair<Dp, Dp> {
-    val hasBars = surfaceState.showBars.value && !surfaceState.isTextToolInUse
+    val hasBars = surfaceState.showBars.value && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
     val hasBottomBar = hasBars && surfaceState.isBottomToolbarEnabled.value
     val mode = surfaceState.systemUiMode.value
     val statusBar = if (surfaceState.isSplitPane || mode != SystemUiMode.DEFAULT) 0.dp else surfaceState.statusBarHeightDp.value
@@ -10100,7 +10217,7 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         var showTtsSettingsSheet by surfaceState.showTtsSettingsSheet
         var showBars by surfaceState.showBars
         var isBottomToolbarEnabled by surfaceState.isBottomToolbarEnabled
-        val showStandardBars = showBars && !surfaceState.isTextToolInUse
+        val showStandardBars = showBars && !surfaceState.isFullScreen && !surfaceState.isTextToolInUse
         val showBottomBar = showStandardBars && isBottomToolbarEnabled
         var isAutoPagingForTts by surfaceState.isAutoPagingForTts
         var dockLocation by surfaceState.dockLocation
@@ -10198,7 +10315,11 @@ private fun androidx.compose.foundation.layout.BoxWithConstraintsScope.PdfViewer
         onFit = surfaceState::fitPage,
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp, end = 12.dp),
+            .padding(
+                top = pdfTrayInsets(surfaceState).first + surfaceState.trayRoom.top.dp + 8.dp,
+                // Beside the pen button when that is folded into the same corner.
+                end = if (surfaceState.isDockMinimized.value && surfaceState.dockLocation.value.toTrayEdge() == TrayEdge.TOP) 82.dp else 12.dp,
+            ),
     )
 
     // Text formatting dock: always composed in TEXT edit mode so physical,
@@ -11465,7 +11586,6 @@ private fun PdfViewerPaginationPage(
                                 spreadPanFlingJob?.cancel()
                                 spreadPanFlingJob = null
                                 velocityTracker.resetTracking()
-                                if (isScrollLocked) return@awaitEachGesture
 
                                 var gestureScale = latestSpreadScale.value
                                 var gestureOffset = latestSpreadOffset.value
@@ -11502,7 +11622,7 @@ private fun PdfViewerPaginationPage(
                                         } else {
                                             rawPanChange
                                         }
-                                        val zoomChange = event.calculateZoom()
+                                        val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
                                         accumulatedZoom *= zoomChange
                                         accumulatedPan += panChange
 
@@ -11642,7 +11762,7 @@ private fun PdfViewerPaginationPage(
                                         currentActiveOffset = Offset.Zero
                                         currentPageScale = 1f
                                     }
-                                } else if (hasConsumedGesture && !wasPalmRejected && mode == 1 && currentActiveScale > 1f) {
+                                } else if (hasConsumedGesture && !wasPalmRejected && !isScrollLocked && mode == 1 && currentActiveScale > 1f) {
                                     val velocity = velocityTracker.calculateVelocity()
                                     val flingX = if (!isScrollLocked && abs(velocity.x) > PDF_SPREAD_PAN_FLING_MIN_VELOCITY) {
                                         velocity.x * PDF_SPREAD_PAN_FLING_MULTIPLIER

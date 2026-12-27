@@ -227,7 +227,7 @@ private fun SideBarItem(icon: ImageVector, label: String, chosen: Boolean, wide:
         .fillMaxWidth()
         .pressScale(interaction)
         .clip(EpistemeShapes.button)
-        .then(if (chosen) Modifier.background(colors.panel).border(1.dp, colors.edge, EpistemeShapes.button) else Modifier)
+        .then(if (chosen) Modifier.libraryChosen(EpistemeShapes.button) else Modifier)
         .clickable(interaction, null, role = Role.Tab, onClick = onClick)
         .semantics(mergeDescendants = true) { selected = chosen }
         .testTag(tag)
@@ -269,7 +269,7 @@ private fun LibraryDock(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).libraryPanel(EpistemeShapes.panel, elevation = 10.dp).heightIn(min = EpistemeSizes.tray).padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.weight(1f).librarySoft(CircleShape, elevation = 10.dp).heightIn(min = EpistemeSizes.tray).padding(4.dp),
         ) {
             LibraryDestinations.filter { it.section in DockSections }.forEach { place ->
                 DockItem(place.icon, stringResource(place.label), section == place.section, Modifier.weight(1f)) { onSection(place.section) }
@@ -288,7 +288,7 @@ private fun LibraryDock(
         Box {
             val interaction = remember { MutableInteractionSource() }
             Box(
-                Modifier.pressScale(interaction).libraryPanel(CircleShape, elevation = 10.dp).background(colors.accent)
+                Modifier.pressScale(interaction).librarySoft(CircleShape, elevation = 10.dp).background(colors.accent)
                     .clickable(interaction, null, role = Role.Button) { adding = true }
                     .size(60.dp).testTag("UnifiedLibraryImport"),
                 contentAlignment = Alignment.Center,
@@ -302,18 +302,17 @@ private fun LibraryDock(
 private fun DockItem(icon: ImageVector, label: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = libraryColors
     val interaction = remember { MutableInteractionSource() }
-    val tint = if (chosen) colors.accent else colors.ink
     Column(
-        modifier.pressScale(interaction).clip(EpistemeShapes.button)
-            .then(if (chosen) Modifier.background(colors.accent.copy(alpha = 0.14f)) else Modifier)
+        modifier.pressScale(interaction).clip(CircleShape)
+            .then(if (chosen) Modifier.libraryChosen(CircleShape) else Modifier)
             .clickable(interaction, null, role = Role.Tab, onClick = onClick)
             .semantics(mergeDescendants = true) { selected = chosen }
             .heightIn(min = 58.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, Modifier.size(EpistemeSizes.icon), tint = tint)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, null, Modifier.size(EpistemeSizes.icon), tint = colors.ink)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

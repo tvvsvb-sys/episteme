@@ -52,6 +52,14 @@ object NativePdfiumBridge {
     @JvmStatic external fun getAnnotRectAtPoint(pagePtr: Long, x: Double, y: Double): FloatArray?
     @JvmStatic external fun checkActionSupport(): Boolean
 
+    /** Copies a PDF with empty pages added; [pageSizes] holds width and height in points for each. */
+    @JvmStatic external fun insertBlankPages(
+        sourcePath: String,
+        destPath: String,
+        pageIndices: IntArray,
+        pageSizes: FloatArray,
+    ): Boolean
+
     /**
      * Per-page `[widthPx, heightPx, rotationDegrees]` from the source document, or null.
      * Width/height are the rotated display sizes (page `/Rotate` applied) that the export

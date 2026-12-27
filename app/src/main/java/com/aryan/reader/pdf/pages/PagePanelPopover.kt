@@ -62,6 +62,7 @@ internal fun PagePanelPopover(
     maxWidth: Int,
     anchor: Rect,
     onDismiss: () -> Unit,
+    onClosed: () -> Unit = {},
     content: @Composable ColumnScope.(isSmall: Boolean) -> Unit,
 ) {
     EpistemeDesign {
@@ -74,6 +75,7 @@ internal fun PagePanelPopover(
                 progress.animateTo(1f, motion.eased(EpistemeMotion.PopoverOpenMillis))
             } else {
                 progress.animateTo(0f, motion.eased(EpistemeMotion.PopoverCloseMillis))
+                if (isShown) onClosed()
                 isShown = false
             }
         }

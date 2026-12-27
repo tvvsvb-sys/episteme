@@ -18,7 +18,14 @@ All six problems the owner found in test 2c:
 5. **Zoom lock:** freezes zoom and sideways position in page, two-page and scrolling view; pages still turn; unlocking does not move the page.
 6. **Bars:** floating panels in the look of the tray. The tab row shows only with two or more open books.
 
-Next, asked for by the owner: bionic reading (bold word starts) from the Thorium fork.
+## Second version (1.0.62-2), published before it was tested, as the owner asked
+- Zoom lock freezes only the zoom; two fingers move the page. Tested in scrolling view.
+- Full screen, two pages side by side (automatic on a wide tablet until the reader chooses), new 3-dot menu (`ReaderMenu.kt`), page colours inside the Paper panel (`pages/PageColors.kt`).
+- Notes (`pages/Notes.kt`): "New note" makes a one-page PDF and opens it. The last page's arrow becomes "+". Export adds blank pages through `insertBlankPages` in `pdfium_bridge.cpp`.
+- Home: search, buttons and bottom bar use the soft shape of the filter pill (`librarySoft`).
+- Still to test: menu position, two pages, page colours, notes, export, home look, dark mode.
+
+Next, asked for by the owner: pictures in notes (add, move, resize), lined and grid note pages, bionic reading (bold word starts) from the Thorium fork.
 
 ## Then finish
 | Part | State |

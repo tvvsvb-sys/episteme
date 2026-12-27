@@ -3363,10 +3363,10 @@ internal fun PdfPageComposable(
                             } else {
                                 rawPanChange
                             }
-                            // Locked, two fingers can still turn the page but neither zoom nor move it.
+                            // Locked, two fingers move the page and one finger turns it, but nothing zooms.
                             val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
 
-                            if (scale > 1f && !isScrollLocked) {
+                            if (scale > 1f && !(isScrollLocked && pointerCount == 1)) {
                                 if (mode == 0) {
                                     if (pointerCount == 1) {
                                         accumulatedPan += panChange
@@ -3566,7 +3566,7 @@ internal fun PdfPageComposable(
                                 isTransforming = false
                             }
                         }
-                    } else if (mode == 1 && scale > 1f && !wasPalmRejected) {
+                    } else if (mode == 1 && scale > 1f && !wasPalmRejected && !isScrollLocked) {
                         val contentWidth = actualBitmapWidthPx * scale
                         val contentHeight = actualBitmapHeightPx * scale
                         val maxOffsetX = (contentWidth - size.width).coerceAtLeast(0f) / 2f

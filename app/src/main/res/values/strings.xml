@@ -3045,8 +3045,6 @@
     <string name="paper_strength">Texture strength</string>
     <string name="paper_as_printed">As printed</string>
     <string name="paper_sample">Aa</string>
-    <!-- Opens the older page themes, such as sepia and reversed colours. -->
-    <string name="paper_more_colors">More page colors</string>
     <string name="reader_lock_zoom">Lock zoom</string>
     <string name="reader_unlock_zoom">Unlock zoom</string>
     <string name="reader_lock_zoom_desc">Keep zoom and position while you write. Pages still turn.</string>
@@ -3057,4 +3055,16 @@
     <string name="reader_paper_desc">Paper, texture and page colors</string>
     <!-- Button in the pen tray that opens the size and colour of the chosen pen. -->
     <string name="writing_size_and_color">Thickness and color</string>
+    <string name="paper_page_colors">Page colors</string>
+    <string name="paper_own_colors">Make your own colors</string>
+    <string name="paper_only_this_book">Only for this book</string>
+    <string name="reader_full_screen">Full screen</string>
+    <string name="reader_leave_full_screen">Leave full screen</string>
+    <string name="reader_two_pages">Two pages</string>
+    <string name="reader_split_view">Split view</string>
+    <string name="note_new">New note</string>
+    <!-- Start of the file name of a new note; the date follows. -->
+    <string name="note_name">Note</string>
+    <string name="note_add_page">Add page</string>
+    <string name="note_export_pdf">Export PDF</string>
 </resources>

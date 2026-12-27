@@ -627,6 +627,7 @@ fun UnifiedLibraryScreen(
     )
     val addMenu: @Composable (Boolean, () -> Unit) -> Unit = { expanded, onDismiss ->
         LibraryPopover(expanded, onDismiss, width = 230.dp) {
+            PopoverRow(stringResource(R.string.note_new), { onDismiss(); viewModel.createNote() }, icon = LibraryIcons.Note)
             PopoverRow(stringResource(R.string.library_choose_files), { onDismiss(); importFiles() }, icon = LibraryIcons.File)
             PopoverRow(stringResource(R.string.fab_add_folder), { onDismiss(); addFolder() }, icon = LibraryIcons.Folders)
         }
@@ -801,6 +802,12 @@ fun UnifiedLibraryScreen(
                                     },
                                 )
                                 if (layout != LibraryLayout.COMPACT) {
+                                    LibraryPill(
+                                        stringResource(R.string.note_new),
+                                        viewModel::createNote,
+                                        Modifier.testTag("UnifiedLibraryNewNote"),
+                                        icon = LibraryIcons.Note,
+                                    )
                                     var adding by remember { mutableStateOf(false) }
                                     Box {
                                         LibraryPill(

@@ -36,6 +36,7 @@ internal object LibraryIcons {
     val Save: ImageVector by lazy { line("Save", "M12 4v11M7.5 10.5 12 15l4.5-4.500M5 19.500h14") }
     val Share: ImageVector by lazy { line("Share", "M12 15V4M7.5 8 12 3.5 16.5 8M5 12v7.500h14V12") }
     val Export: ImageVector by lazy { line("Export", "M13 4H6.500A1.5 1.5 0 0 0 5 5.500v13A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.500V13M10 14l1-3.500L17.5 4 20 6.5 13.5 13z") }
+    val Note: ImageVector by lazy { line("Note", "M13 4H6.500A1.5 1.5 0 0 0 5 5.500v13A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.500V13M10 14l1-3.500L17.5 4 20 6.5 13.5 13z") }
     val Delete: ImageVector by lazy { line("Delete", "M4.5 7h15M9.5 7V4.500h5V7M6.5 7l1 13h9l1-13M10 11v5.500M14 11v5.5") }
     val File: ImageVector by lazy { line("File", "M13.5 3.500H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.500h10a1.5 1.5 0 0 0 1.5-1.500V8.500zM13.5 3.500v5h5") }
 

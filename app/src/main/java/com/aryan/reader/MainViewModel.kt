@@ -3203,7 +3203,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
                         richTextPageLayouts = richTextPageLayouts,
                         textBoxes = textBoxes,
                         highlights = highlights,
-                        customHighlightColors = customHighlightColors
+                        customHighlightColors = customHighlightColors,
+                        bookId = bookId
                     )
                     showBanner(appContext.getString(R.string.banner_pdf_saved))
                 } else {
@@ -3429,7 +3430,8 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
                             richTextPageLayouts = richTextPageLayouts,
                             textBoxes = textBoxes,
                             highlights = highlights,
-                            customHighlightColors = customHighlightColors
+                            customHighlightColors = customHighlightColors,
+                            bookId = resolvedBookId
                         )
                     } else {
                         appContext.contentResolver.openInputStream(sourceUri)?.use { input ->
@@ -7525,6 +7527,25 @@ open class MainViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         return fileName ?: uri.lastPathSegment
+    }
+
+    /** Makes an empty note and opens it like any other book. */
+    fun createNote() {
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.aryan.reader.pdf.pages.writeEmptyNote(appContext, appContext.getString(R.string.note_name)).also { file ->
+                        FileHasher.calculateSha256 { file.inputStream() }
+                            ?.let { com.aryan.reader.pdf.pages.rememberNote(appContext, it) }
+                    }
+                }.onFailure { Timber.e(it, "Failed to create a note") }.getOrNull()
+            }
+            if (file == null) {
+                showBanner(appContext.getString(R.string.error_import_file_failed), isError = true)
+            } else {
+                onFileSelected(Uri.fromFile(file))
+            }
+        }
     }
 
     fun onFilesSelected(uris: List<Uri>) {

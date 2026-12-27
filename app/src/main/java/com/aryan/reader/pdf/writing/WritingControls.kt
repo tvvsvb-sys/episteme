@@ -244,7 +244,7 @@ internal fun SwitchRow(@StringRes label: Int, checked: Boolean, onChange: (Boole
 }
 
 @Composable
-private fun SwitchMark(checked: Boolean) {
+internal fun SwitchMark(checked: Boolean) {
     val colors = EpistemeDesign.colors
     val motion = EpistemeDesign.motion
     val position by animateFloatAsState(if (checked) 1f else 0f, motion.eased(160), label = "switch")
@@ -330,7 +330,11 @@ private fun WritingSlider(
                         if (held == null) held = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.id
                         val pointer = event.changes.firstOrNull { it.id == held }
                         if (pointer == null || !pointer.pressed) {
-                            pointer?.consume()
+                            // A quick flick can end without another move, so where it lifted counts too.
+                            if (pointer != null) {
+                                pointer.consume()
+                                change(sliderValueAt(pointer.position.x, range, isRtl))
+                            }
                             held = null
                             continue
                         }

@@ -125,6 +125,7 @@ typedef int (*FPDFPath_LineTo_t)(void* path, float x, float y);
 typedef int (*FPDFPath_SetDrawMode_t)(void* path, int fillmode, int stroke);
 typedef void (*FPDFPageObj_Destroy_t)(void* page_object);
 typedef int (*FPDFPage_GenerateContent_t)(void* page);
+typedef void* (*FPDFPage_New_t)(void* document, int page_index, double width, double height);
 typedef int (*FPDF_SaveAsCopy_t)(void* document, FPDF_FILEWRITE_BRIDGE* file_write, unsigned long flags);
 typedef int (*FPDFPage_GetRotation_t)(void* page);
 
@@ -213,6 +214,7 @@ static FPDFPath_LineTo_t path_line_to_func = nullptr;
 static FPDFPath_SetDrawMode_t path_set_draw_mode_func = nullptr;
 static FPDFPageObj_Destroy_t destroy_page_object_func = nullptr;
 static FPDFPage_GenerateContent_t generate_content_func = nullptr;
+static FPDFPage_New_t new_page_func = nullptr;
 static FPDF_SaveAsCopy_t save_as_copy_func = nullptr;
 static FPDFPage_GetRotation_t get_page_rotation_func = nullptr;
 
@@ -292,6 +294,7 @@ static bool init_pdfium() {
     path_set_draw_mode_func = (FPDFPath_SetDrawMode_t)    dlsym(pdfium_handle, "FPDFPath_SetDrawMode");
     destroy_page_object_func = (FPDFPageObj_Destroy_t)    dlsym(pdfium_handle, "FPDFPageObj_Destroy");
     generate_content_func  = (FPDFPage_GenerateContent_t) dlsym(pdfium_handle, "FPDFPage_GenerateContent");
+    new_page_func          = (FPDFPage_New_t)             dlsym(pdfium_handle, "FPDFPage_New");
     save_as_copy_func      = (FPDF_SaveAsCopy_t)          dlsym(pdfium_handle, "FPDF_SaveAsCopy");
 
     // --- Object & Bitmap Functions ---
@@ -2440,4 +2443,49 @@ Java_com_aryan_reader_pdf_NativePdfiumBridge_getLinkInfoAtPoint(JNIEnv *env, jcl
 
     LOGI("PdfLinkDiagnostic: Link found but payload was empty or unsupported.");
     return nullptr;
+}
+
+// Writes a copy of the document with empty pages at the given places of the finished page order,
+// lowest place first. Annotations are added to that copy afterwards.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_aryan_reader_pdf_NativePdfiumBridge_insertBlankPages(
+        JNIEnv *env, jclass clazz, jstring sourcePath, jstring destPath,
+        jintArray pageIndices, jfloatArray pageSizes) {
+    std::lock_guard<std::recursive_mutex> lock(g_pdfium_mutex);
+    if (!init_pdfium() || !load_document_func || !close_document_func || !new_page_func ||
+        !close_page_func || !generate_content_func || !save_as_copy_func) {
+        LOGE("PdfiumExport: Page insertion functions are unavailable.");
+        return JNI_FALSE;
+    }
+    std::string source = jstring_to_utf8(env, sourcePath);
+    std::string dest = jstring_to_utf8(env, destPath);
+    const jsize count = env->GetArrayLength(pageIndices);
+    if (source.empty() || dest.empty() || env->GetArrayLength(pageSizes) != count * 2) return JNI_FALSE;
+    std::vector<jint> indices(static_cast<size_t>(count));
+    std::vector<jfloat> sizes(static_cast<size_t>(count) * 2);
+    env->GetIntArrayRegion(pageIndices, 0, count, indices.data());
+    env->GetFloatArrayRegion(pageSizes, 0, count * 2, sizes.data());
+
+    void* document = load_document_func(source.c_str(), nullptr);
+    if (!document) return JNI_FALSE;
+    bool complete = true;
+    for (jsize i = 0; i < count && complete; i++) {
+        void* page = new_page_func(document, indices[i], sizes[i * 2], sizes[i * 2 + 1]);
+        if (!page) {
+            complete = false;
+            break;
+        }
+        generate_content_func(page);
+        close_page_func(page);
+    }
+    FILE* output = complete ? fopen(dest.c_str(), "wb") : nullptr;
+    int saved = 0;
+    if (output) {
+        PdfiumFileWriter writer{{1, write_pdf_block}, output};
+        saved = save_as_copy_func(document, &writer.base, kPdfNoIncremental);
+        fclose(output);
+    }
+    close_document_func(document);
+    if (!saved) remove(dest.c_str());
+    return saved ? JNI_TRUE : JNI_FALSE;
 }

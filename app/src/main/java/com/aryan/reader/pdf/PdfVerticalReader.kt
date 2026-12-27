@@ -2370,10 +2370,10 @@ internal fun PdfVerticalReader(
                                     drawingState.onDrawCancel()
                                 }
 
-                                // Locked, the document only scrolls, with any number of fingers.
+                                // Locked, one finger scrolls and two move the page anywhere, but nothing zooms.
                                 val zoomChange = if (isScrollLocked) 1f else event.calculateZoom()
                                 val rawPanChange = event.calculatePan()
-                                val panChange = if (isScrollLocked) Offset(0f, rawPanChange.y) else rawPanChange
+                                val panChange = if (isScrollLocked && !isMultiTouch) Offset(0f, rawPanChange.y) else rawPanChange
 
                                 val centroid = event.calculateCentroid(useCurrent = false)
                                 val panMagnitude = panChange.getDistance()

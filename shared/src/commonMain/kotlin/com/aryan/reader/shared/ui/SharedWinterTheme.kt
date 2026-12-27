@@ -318,7 +318,7 @@ fun SharedWinterHomeContainer(
         Box(
             modifier.drawWithCache {
                 val atmosphereBrush = buildAtmosphereBrush(size, dark)
-                val sheenCenter = Offset(size.width * 0.80f, size.height * 0.03f)
+                val sheenCenter = Offset(size.width * 0.80f, size.height * 0.36f)
                 val sheenRadius = (size.width * 0.72f).coerceAtLeast(1f)
                 val palette = if (dark) DarkWinterPalette else LightWinterPalette
                 val sheenBrush = Brush.radialGradient(
@@ -349,7 +349,9 @@ private fun buildAtmosphereBrush(size: Size, dark: Boolean): Brush {
     val palette = if (dark) DarkWinterPalette else LightWinterPalette
     val endY = (size.height * 0.52f).coerceAtLeast(1f)
     return Brush.verticalGradient(
-        0f to palette.auroraTop.copy(alpha = if (dark) 0.09f else 0.16f),
+        // Fades in, or the bar above would end in a hard edge.
+        0f to Color.Transparent,
+        0.16f to palette.auroraTop.copy(alpha = if (dark) 0.08f else 0.14f),
         0.48f to palette.ice.copy(alpha = if (dark) 0.03f else 0.05f),
         1f to Color.Transparent,
         startY = 0f,

@@ -10,6 +10,8 @@ import com.aryan.reader.BuildConfig
 import com.aryan.reader.R
 import com.aryan.reader.epubreader.SystemUiMode
 import com.aryan.reader.pdf.pages.initialBookThemeId
+import com.aryan.reader.pdf.view.loadPageViewChosen
+import com.aryan.reader.pdf.view.savePageViewChosen
 import com.aryan.reader.shared.BuiltInPdfReaderThemes
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.PdfToolbarPreferences
@@ -729,6 +731,15 @@ internal fun saveDisplayMode(context: Context, mode: DisplayMode) {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
     prefs.edit { putString(DISPLAY_MODE_KEY, mode.name) }
 }
+
+internal fun loadPdfPageViewChosen(context: Context): Boolean = loadPageViewChosen(
+    prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE),
+    spreadKey = PDF_PAGE_SPREAD_MODE_KEY,
+    viewKey = DISPLAY_MODE_KEY,
+    pagesName = DisplayMode.PAGINATION.name,
+)
+
+internal fun savePdfPageViewChosen(context: Context) = savePageViewChosen(context, SETTINGS_PREFS_NAME)
 
 internal fun loadDisplayMode(context: Context): DisplayMode {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)

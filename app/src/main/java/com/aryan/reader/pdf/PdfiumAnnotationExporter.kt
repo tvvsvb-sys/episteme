@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.isSpecified
 import com.aryan.reader.pdf.data.PdfAnnotation
 import com.aryan.reader.pdf.data.PdfTextBox
 import com.aryan.reader.pdf.data.VirtualPage
+import com.aryan.reader.pdf.pages.exportPaper
+import com.aryan.reader.pdf.pages.isNote
 import com.aryan.reader.shared.HighlightStyle
 import com.aryan.reader.shared.pdf.PdfAnnotationKind
 import com.aryan.reader.shared.pdf.PdfInkTool
@@ -94,14 +96,15 @@ internal object PdfiumAnnotationExporter {
         richTextPageLayouts: List<PageTextLayout>? = null,
         textBoxes: List<PdfTextBox>? = null,
         highlights: List<PdfUserHighlight>? = null,
-        customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap()
+        customHighlightColors: Map<PdfHighlightColor, Color> = emptyMap(),
+        /** Told which book this is, pages without print get its paper. */
+        bookId: String? = null,
     ) {
         withContext(Dispatchers.IO) {
-            if (!supportsOriginalPageOrder(virtualPages)) {
+            // Added pages are fine anywhere, but the printed pages must be complete and in order.
+            if (!supportsOriginalPageOrder(virtualPages?.filterIsInstance<VirtualPage.PdfPage>())) {
                 destStream.close()
-                throw UnsupportedOperationException(
-                    "PDFium annotation export currently supports only the original PDF page order."
-                )
+                throw UnsupportedOperationException("PDFium annotation export needs the PDF's own pages in order.")
             }
 
             val exportDir = File(context.cacheDir, "pdfium_annotation_export")
@@ -124,6 +127,7 @@ internal object PdfiumAnnotationExporter {
                     FileOutputStream(sourceFile).use { output -> input.copyTo(output) }
                 } ?: throw IOException("Unable to open source PDF for PDFium export.")
 
+                addBlankPages(sourceFile, destFile, virtualPages)
                 val pageSizes = runCatching { readPdfPageSizes(sourceFile) }
                     .onFailure { Timber.tag(EXPORT_GEOM_TAG).w(it, "Unable to read page sizes for text raster export.") }
                     .getOrDefault(emptyList())
@@ -132,7 +136,8 @@ internal object PdfiumAnnotationExporter {
                         pageSizes.take(8).joinToString { "${it.width}x${it.height}" }
                     } richLayouts=${richTextPageLayouts.orEmpty().size} textBoxes=${textBoxes.orEmpty().size}",
                 )
-                val rasterOverlays = buildTextRasterOverlays(
+                val paperOverlays = bookId?.let { paperOverlays(context, it, virtualPages, pageSizes) }.orEmpty()
+                val rasterOverlays = paperOverlays + buildTextRasterOverlays(
                     context = context,
                     textBoxes = textBoxes.orEmpty(),
                     richTextPageLayouts = richTextPageLayouts.orEmpty(),
@@ -238,6 +243,35 @@ internal object PdfiumAnnotationExporter {
         }
     }
 
+    /** Puts the pages the reader added into [file], so that page numbers match what is on screen. */
+    private suspend fun addBlankPages(file: File, spare: File, virtualPages: List<VirtualPage>?) {
+        val added = virtualPages.orEmpty().withIndex().filter { it.value is VirtualPage.BlankPage }
+        if (added.isEmpty()) return
+        val sizes = added.flatMap { (_, page) ->
+            page as VirtualPage.BlankPage
+            listOf(page.width.coerceAtLeast(1).toFloat(), page.height.coerceAtLeast(1).toFloat())
+        }
+        val isDone = PdfiumEngineProvider.withPdfium {
+            NativePdfiumBridge.ensureLoaded() && NativePdfiumBridge.insertBlankPages(
+                file.absolutePath, spare.absolutePath, added.map { it.index }.toIntArray(), sizes.toFloatArray(),
+            )
+        }
+        if (!isDone) throw IOException("Unable to add the blank pages to the PDF.")
+        spare.copyTo(file, overwrite = true)
+    }
+
+    private fun paperOverlays(
+        context: Context,
+        bookId: String,
+        virtualPages: List<VirtualPage>?,
+        pageSizes: List<PdfiumPageSize>,
+    ): List<PdfiumRasterOverlay> {
+        val isWholeNote = isNote(context, bookId)
+        val pages = pageSizes.indices.filter { isWholeNote || virtualPages?.getOrNull(it) is VirtualPage.BlankPage }
+        val paper = (if (pages.isEmpty()) null else exportPaper(context, bookId)) ?: return emptyList()
+        return pages.map { PdfiumRasterOverlay(it, 0f, 0f, 1f, 1f, paper.width, paper.height, paper.pixels) }
+    }
+
     internal fun supportsOriginalPageOrder(virtualPages: List<VirtualPage>?): Boolean {
         return supportsOriginalPdfPageOrder(
             virtualPages?.map { page ->
@@ -336,7 +370,11 @@ internal object PdfiumAnnotationExporter {
         val rasterWidths = IntArray(rasterOverlays.size)
         val rasterHeights = IntArray(rasterOverlays.size)
         val rasterPixelOffsets = IntArray(rasterOverlays.size)
-        val rasterPixels = IntArray(rasterOverlays.sumOf { it.pixels.size })
+        // Paper is one image used by many pages; it is passed on only once.
+        val sharedPixels = java.util.IdentityHashMap<IntArray, Int>()
+        val rasterPixels = IntArray(
+            rasterOverlays.sumOf { if (sharedPixels.put(it.pixels, -1) == null) it.pixels.size else 0 }
+        )
 
         var rasterPixelCursor = 0
         rasterOverlays.forEachIndexed { index, overlay ->
@@ -347,9 +385,15 @@ internal object PdfiumAnnotationExporter {
             rasterBounds[index * 4 + 3] = overlay.bottom
             rasterWidths[index] = overlay.width
             rasterHeights[index] = overlay.height
-            rasterPixelOffsets[index] = rasterPixelCursor
-            overlay.pixels.copyInto(rasterPixels, rasterPixelCursor)
-            rasterPixelCursor += overlay.pixels.size
+            val known = sharedPixels.getValue(overlay.pixels)
+            if (known >= 0) {
+                rasterPixelOffsets[index] = known
+            } else {
+                sharedPixels[overlay.pixels] = rasterPixelCursor
+                rasterPixelOffsets[index] = rasterPixelCursor
+                overlay.pixels.copyInto(rasterPixels, rasterPixelCursor)
+                rasterPixelCursor += overlay.pixels.size
+            }
         }
 
         val boundedHighlights = exportPayload.highlightAnnotations

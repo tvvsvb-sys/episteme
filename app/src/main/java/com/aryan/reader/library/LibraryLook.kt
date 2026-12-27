@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -98,6 +99,28 @@ internal fun Modifier.libraryPanel(shape: Shape, elevation: Dp = 0.dp, solid: Bo
         .border(BorderStroke(1.dp, colors.edge), shape)
 }
 
+/**
+ * The soft shape of every control on the desk: search, buttons, filters and navigation share it.
+ * [elevation] is for what floats over the books; there the same tone is opaque.
+ */
+@Composable
+internal fun Modifier.librarySoft(shape: Shape, elevation: Dp = 0.dp): Modifier {
+    val colors = libraryColors
+    if (LocalEInkDisplay.current.enabled) return libraryPanel(shape)
+    if (elevation == 0.dp) return clip(shape).background(colors.fill)
+    return shadow(elevation, shape, clip = false, ambientColor = colors.shadow, spotColor = colors.shadow)
+        .clip(shape)
+        .background(colors.fill.compositeOver(colors.deskTop))
+}
+
+/** The chosen one inside a [librarySoft] control. */
+@Composable
+internal fun Modifier.libraryChosen(shape: Shape): Modifier {
+    val colors = libraryColors
+    return background(if (colors.isDark) colors.fill.copy(alpha = 0.22f) else colors.solid, shape)
+        .border(1.dp, colors.edge, shape)
+}
+
 @Composable
 internal fun Modifier.pressScale(interactionSource: InteractionSource): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
@@ -124,7 +147,7 @@ internal fun LibraryPill(
     val colors = libraryColors
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(height / 2)
-    val surface = if (primary) Modifier.clip(shape).background(colors.accent) else Modifier.libraryPanel(shape)
+    val surface = if (primary) Modifier.clip(shape).background(colors.accent) else Modifier.librarySoft(shape)
     Row(
         modifier
             .pressScale(interaction)
@@ -156,7 +179,7 @@ internal fun LibraryIconButton(
     Box(
         modifier
             .pressScale(interaction)
-            .then(if (framed) Modifier.libraryPanel(CircleShape) else Modifier.clip(CircleShape))
+            .then(if (framed) Modifier.librarySoft(CircleShape) else Modifier.clip(CircleShape))
             .clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
             .size(EpistemeSizes.button)
             .alpha(if (enabled) 1f else 0.42f),
@@ -178,7 +201,7 @@ internal fun <T> LibrarySegments(
 ) {
     val colors = libraryColors
     Row(
-        modifier.clip(CircleShape).background(colors.fill).padding(3.dp).selectableGroup(),
+        modifier.librarySoft(CircleShape).padding(3.dp).selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { option ->
@@ -189,13 +212,7 @@ internal fun <T> LibrarySegments(
                     .height(EpistemeSizes.button - 6.dp)
                     .clip(CircleShape)
                     .then(
-                        if (on) {
-                            Modifier
-                                .background(if (colors.isDark) colors.fill.copy(alpha = 0.22f) else colors.solid)
-                                .border(1.dp, colors.edge, CircleShape)
-                        } else {
-                            Modifier
-                        },
+                        if (on) Modifier.libraryChosen(CircleShape) else Modifier,
                     )
                     .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(option) })
                     .padding(horizontal = if (fillWidth) 4.dp else 15.dp),
