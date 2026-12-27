@@ -5,7 +5,7 @@ Written 26 December 2026. Start here, then read `WRITING_REDESIGN.md` (the appro
 ## Continue here
 When the owner says "continue" or "check the repo": read this section, run `git status` and `git log -5`, then go on with the first unticked step without asking. Tick a step, commit and push after each one. Work on `claude/writing-redesign`.
 
-**Now: 1.0.62-3.** All code below is written and committed; it has not been built together yet.
+**Now: 1.0.62-7**, published. Next: the emulator check and the tests below.
 - [x] Tabs button, lock pill under the Paper panel, note menu; leave full screen button small at the top right; folded pen button smaller on phones
 - [x] Bold word starts for PDFs: `SharedBoldWordStarts.kt` (rules), `BoldWordStarts.kt` (setting, boxes, drawing), hooks in `PdfPageComposable.kt`, options in `ReaderMenu.kt`. Compiled without errors, never seen running
 - [x] Pictures: `pdf/pictures/` (model, store, layer), "Add picture" in the 3-dot menu, export in `PdfiumAnnotationExporter.kt`. Not compiled yet
@@ -15,6 +15,10 @@ When the owner says "continue" or "check the repo": read this section, run `git 
 - [x] 1.0.62-4: page layouts for notes (`pages/PageLayouts.kt`, 14 layouts taken from `redesign-pages-2`), small lock pill (30) and pen button (36), "Write with a finger" stays on after the pen was used (`isFingerWritingChosen`). Written, then built and published
 - [x] 1.0.62-4 published without being opened (the emulator closes by itself while a game is open)
 - [x] 1.0.62-5 written: `library/NoteDialogs.kt` (name, subject = shelf, rename), `writing/ThreeFingerTap.kt`, `closePanelFrom` (tap outside closes pen menus), winter theme off by default and lighter, pen sounds 25% gentler
+- [x] 1.0.62-5, 1.0.62-6 and 1.0.62-7 published (7: one floating panel for every menu, orientation in one tap)
+- [x] Launch video: `../brag-output/brag.mp4`, 22.5 s, made by `work/make_music.py` and `work/render.py`. `python render.py full` makes it again
+- [x] Seen working in 1.0.62-7 on a tablet-size emulator: opening a PDF, two pages, 3-dot menu, Paper panel and paper colours, bold word starts in two-page view, New note dialog, ruled, grid, dotted, music and vocabulary layouts on screen
+- [ ] Look into: in a note, after closing the Page layout panel with Back and tapping the page, the picture showed the keyboard and no page. Seen once; may come from the test taps. Repeat it first
 - [ ] Emulator check, in this order: page layouts and their export, finger writing after pen use, bold word starts (scrolling, zoomed, two pages), add, move, resize and delete a picture, pen over a picture, export with a picture, small buttons, dark mode, Settings colours, realistic page turns, lock with two fingers in page and two-page view
 - [ ] Tests: `--tests '*pdf.pictures.*' '*pdf.writing.*' '*pdf.pages.*' '*PdfZoomLockStateTest' '*PdfiumAnnotationExporterTest' '*reader.library.*' '*SettingsHub*' '*PdfViewerChromeTransitionHoistingTest'` and `:shared` `SharedBoldWordStartsTest`
 
